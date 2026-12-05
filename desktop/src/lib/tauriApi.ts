@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type {
+  AccountKind,
+  AccountProfile,
+  AccountVaultView,
   ApplyResult,
   CodexDetectResult,
   ExistingConfig,
@@ -11,6 +14,7 @@ import type {
   SkillCatalogResponse,
   SkillHubInstallResult,
   SkillHubSearchResponse,
+  SwitchAccountResult,
   SystemInfo,
   ToolboxUpdateInfo,
   VerifyResult,
@@ -143,11 +147,115 @@ const MOCK_SKILLS: SkillCatalogResponse = {
   ],
 };
 
+// Interactive stateful mock vault for browser preview QA
+let mockActiveProfileId = "nuv_main";
+let mockProfiles: AccountProfile[] = [
+  {
+    id: "off_prolite",
+    kind: "official",
+    label: "官方会员 · Pro Lite",
+    updated_at: "2026-12-05 15:20",
+    official: {
+      email_masked: "al***@gmail.com",
+      plan_type: "prolite",
+      plan_label: "Pro Lite",
+      account_id: "acct_demo_prolite",
+      snapshot_file: "off_prolite.auth.json",
+      last_refresh: "2026-12-05T07:20:00Z",
+      preferred_model: "gpt-6.2-sol",
+    },
+  },
+  {
+    id: "nuv_main",
+    kind: "nuviora",
+    label: "诺维主力钱包",
+    updated_at: "2026-12-05 15:18",
+    relay: {
+      provider_id: "nuviora",
+      provider_name: "Nuviora AI",
+      base_url: "https://api.nuviora.pro/v1",
+      api_key: "sk-demo-unrestricted-wallet-key",
+      model: "gpt-6.1-sol",
+      cached_models: [
+        "gpt-6.1-sol",
+        "gpt-6.2-astra-pro",
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6-astra",
+        "codex-auto-review",
+      ],
+    },
+  },
+  {
+    id: "cus_openrouter",
+    kind: "custom",
+    label: "自建 OneAPI 节点",
+    updated_at: "2026-12-05 14:40",
+    relay: {
+      provider_id: "relay_oneapi",
+      provider_name: "My OneAPI",
+      base_url: "https://relay.example.com/v1",
+      api_key: "sk-demo-thirdparty-node-key",
+      model: "gpt-6.2-astra",
+      cached_models: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol"],
+    },
+  },
+];
+
+function buildMockConfig(): ExistingConfig {
+  const active =
+    mockProfiles.find((p) => p.id === mockActiveProfileId) || mockProfiles[0];
+  if (active?.kind === "official") {
+    return {
+      exists: true,
+      active_mode: "official",
+      active_profile_id: active.id,
+      provider_id: "openai",
+      provider_name: "OpenAI 官方直连",
+      base_url: "https://api.nuviora.pro/v1",
+      api_key: "",
+      model: active.official?.preferred_model || "gpt-6.2-sol",
+      enable_features: true,
+      official_auth_present: true,
+      official_email_masked: active.official?.email_masked || "al***@gmail.com",
+      official_plan_label: active.official?.plan_label || "Pro Lite",
+      catalog_ready: true,
+    };
+  }
+  const relay = active?.relay;
+  return {
+    exists: true,
+    active_mode: active?.kind || "nuviora",
+    active_profile_id: active?.id || null,
+    provider_id: relay?.provider_id || "nuviora",
+    provider_name: relay?.provider_name || "Nuviora AI",
+    base_url: relay?.base_url || "https://api.nuviora.pro/v1",
+    api_key: relay?.api_key || "",
+    model: relay?.model || "gpt-6.1-sol",
+    enable_features: true,
+    official_auth_present: false,
+    official_email_masked: null,
+    official_plan_label: null,
+    catalog_ready: true,
+  };
+}
+
+function buildMockVaultView(): AccountVaultView {
+  const cfg = buildMockConfig();
+  return {
+    active_profile_id: cfg.active_profile_id,
+    active_mode: cfg.active_mode,
+    official_auth_present: cfg.official_auth_present,
+    catalog_ready: cfg.catalog_ready,
+    profiles: [...mockProfiles],
+  };
+}
+
 export async function getSystemInfo(): Promise<SystemInfo> {
   if (!isTauriEnv()) {
     return {
       os: "windows",
-      app_version: "1.2.0",
+      app_version: "1.3.0",
       config_path: "C:\\Users\\Demo\\.codex\\config.toml",
       skills_dir: "C:\\Users\\Demo\\.codex\\skills",
       default_base_url: "https://api.nuviora.pro/v1",
@@ -161,7 +269,7 @@ export async function detectCodexApp(): Promise<CodexDetectResult> {
   if (!isTauriEnv()) {
     return {
       installed: true,
-      running: false,
+      running: true,
       app_name: "OpenAI.Codex",
       version: "26.1123.13983.0",
       winget_available: true,
@@ -213,13 +321,7 @@ export async function installLocalPackagePath(
 
 export async function readExistingConfig(): Promise<ExistingConfig> {
   if (!isTauriEnv()) {
-    return {
-      exists: true,
-      base_url: "https://api.nuviora.pro/v1",
-      api_key: "sk-demo-unrestricted-wallet-key",
-      model: "gpt-6.1-sol",
-      enable_features: true,
-    };
+    return buildMockConfig();
   }
   return invoke<ExistingConfig>("read_existing_config");
 }
@@ -229,20 +331,37 @@ export async function verifyApiKey(
   apiKey: string
 ): Promise<VerifyResult> {
   if (!isTauriEnv()) {
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 320));
     const isLimited = apiKey.includes("limit");
+    const isThirdParty = !baseUrl.toLowerCase().includes("nuviora");
     return {
       ok: apiKey.startsWith("sk-"),
-      models: [
-        "gpt-6.1-sol",
-        "gpt-6.2-astra-pro",
-        "gpt-6.2-astra",
-        "gpt-6.2-sol",
-        "gpt-6-astra",
-        "codex-auto-review",
-      ],
+      models: isThirdParty
+        ? ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-5.6-sol"]
+        : [
+            "gpt-6.1-sol",
+            "gpt-6.2-astra-pro",
+            "gpt-6.2-astra",
+            "gpt-6.2-sol",
+            "gpt-6-astra",
+            "codex-auto-review",
+          ],
       usage: apiKey.startsWith("sk-")
-        ? isLimited
+        ? isThirdParty
+          ? {
+              mode: "unsupported",
+              status: "active",
+              plan_name: null,
+              unit: "",
+              limit: null,
+              used: null,
+              remaining: null,
+              balance: null,
+              today: null,
+              total: null,
+              synced_at: "17:42:00",
+            }
+          : isLimited
           ? {
               mode: "quota_limited",
               status: "active",
@@ -254,7 +373,7 @@ export async function verifyApiKey(
               balance: null,
               today: { actual_cost: 0.18, requests: 6, total_tokens: 18400 },
               total: { actual_cost: 0.18, requests: 6, total_tokens: 18400 },
-              synced_at: "12:30:00",
+              synced_at: "17:42:00",
             }
           : {
               mode: "unrestricted",
@@ -267,7 +386,7 @@ export async function verifyApiKey(
               balance: 20,
               today: { actual_cost: 0.32, requests: 14, total_tokens: 48200 },
               total: { actual_cost: 5.8, requests: 210, total_tokens: 682000 },
-              synced_at: "12:30:00",
+              synced_at: "17:42:00",
             }
         : null,
       error: apiKey.startsWith("sk-") ? null : "请输入有效的 sk- 开头密钥",
@@ -283,17 +402,120 @@ export async function applyAndLaunch(params: {
   enableFeatures: boolean;
   shouldLaunch: boolean;
   shouldRestart?: boolean;
+  label?: string;
+  providerName?: string;
+  providerId?: string;
+  models?: string[];
 }): Promise<ApplyResult> {
   if (!isTauriEnv()) {
-    await new Promise((r) => setTimeout(r, 350));
+    await new Promise((r) => setTimeout(r, 300));
     return {
       ok: true,
       config_path: "~/.codex/config.toml",
-      launched: true,
-      message: "配置已无损写入，并已为你启动 AI 桌面端！",
+      launched: params.shouldLaunch || !!params.shouldRestart,
+      catalog_models_count: params.models?.length || 6,
+      message: "配置已无损写入并生成 Codex 完整模型目录！",
     };
   }
   return invoke<ApplyResult>("apply_and_launch", params);
+}
+
+export async function listAccountProfiles(): Promise<AccountVaultView> {
+  if (!isTauriEnv()) {
+    return buildMockVaultView();
+  }
+  return invoke<AccountVaultView>("list_account_profiles");
+}
+
+export async function captureCurrentOfficialAccount(
+  label?: string
+): Promise<AccountVaultView> {
+  if (!isTauriEnv()) {
+    const existing = mockProfiles.find((p) => p.kind === "official");
+    if (existing && label?.trim()) {
+      existing.label = label.trim();
+    }
+    return buildMockVaultView();
+  }
+  return invoke<AccountVaultView>("capture_current_official_account", { label });
+}
+
+export async function saveRelayAccount(params: {
+  id?: string | null;
+  kind: AccountKind;
+  label: string;
+  providerName?: string;
+  providerId?: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  cachedModels?: string[];
+}): Promise<AccountVaultView> {
+  if (!isTauriEnv()) {
+    const newItem: AccountProfile = {
+      id: params.id || `${params.kind}_${Date.now()}`,
+      kind: params.baseUrl.toLowerCase().includes("nuviora")
+        ? "nuviora"
+        : "custom",
+      label: params.label || "新中转配置",
+      updated_at: "2026-12-05 17:45",
+      relay: {
+        provider_id: params.providerId || "custom_relay",
+        provider_name: params.providerName || params.label || "第三方中转",
+        base_url: params.baseUrl,
+        api_key: params.apiKey,
+        model: params.model,
+        cached_models: params.cachedModels || ["gpt-6.1-sol", "gpt-6.2-astra"],
+      },
+    };
+    mockProfiles = [...mockProfiles, newItem];
+    return buildMockVaultView();
+  }
+  return invoke<AccountVaultView>("save_relay_account", params);
+}
+
+export async function switchAccountProfile(params: {
+  id: string;
+  launchMode?: "none" | "launch" | "restart";
+  enableFeatures?: boolean;
+}): Promise<SwitchAccountResult> {
+  if (!isTauriEnv()) {
+    await new Promise((r) => setTimeout(r, 250));
+    mockActiveProfileId = params.id;
+    const target =
+      mockProfiles.find((p) => p.id === params.id) || mockProfiles[0];
+    return {
+      ok: true,
+      launched: params.launchMode === "restart" || params.launchMode === "launch",
+      active_profile: target,
+      vault: buildMockVaultView(),
+      config: buildMockConfig(),
+      catalog_models_count: target.relay?.cached_models.length || 12,
+      message:
+        target.kind === "official"
+          ? `已切换至官方直连「${target.label}」！`
+          : `已切换至「${target.label}」并同步完整模型下拉列表！`,
+    };
+  }
+  return invoke<SwitchAccountResult>("switch_account_profile", params);
+}
+
+export async function deleteAccountProfile(
+  id: string
+): Promise<AccountVaultView> {
+  if (!isTauriEnv()) {
+    mockProfiles = mockProfiles.filter((p) => p.id !== id);
+    return buildMockVaultView();
+  }
+  return invoke<AccountVaultView>("delete_account_profile", { id });
+}
+
+export async function regenerateModelCatalog(
+  models?: string[],
+  activeModel?: string
+): Promise<number> {
+  if (!isTauriEnv()) return models?.length || 6;
+  return invoke<number>("regenerate_model_catalog", { models, activeModel });
 }
 
 export async function launchCodexApp(): Promise<boolean> {
@@ -307,26 +529,7 @@ export async function restartCodexApp(): Promise<boolean> {
 }
 
 export async function listKeyProfiles(): Promise<KeyProfile[]> {
-  if (!isTauriEnv()) {
-    return [
-      {
-        id: "p1",
-        label: "主力钱包密钥",
-        base_url: "https://api.nuviora.pro/v1",
-        api_key: "sk-demo-unrestricted-wallet-key",
-        model: "gpt-6.1-sol",
-        updated_at: "2026-12-05 12:20",
-      },
-      {
-        id: "p2",
-        label: "体验测试密钥",
-        base_url: "https://api.nuviora.pro/v1",
-        api_key: "sk-demo-limited-trial-key",
-        model: "gpt-6.1-sol",
-        updated_at: "2026-12-05 12:15",
-      },
-    ];
-  }
+  if (!isTauriEnv()) return [];
   return invoke<KeyProfile[]>("list_key_profiles");
 }
 
@@ -337,7 +540,7 @@ export async function saveKeyProfile(params: {
   apiKey: string;
   model: string;
 }): Promise<KeyProfile[]> {
-  if (!isTauriEnv()) return listKeyProfiles();
+  if (!isTauriEnv()) return [];
   return invoke<KeyProfile[]>("save_key_profile", params);
 }
 
@@ -416,8 +619,8 @@ export async function checkToolboxUpdate(): Promise<ToolboxUpdateInfo> {
   if (!isTauriEnv()) {
     return {
       has_update: false,
-      current_version: "1.1.0",
-      latest_version: "1.1.0",
+      current_version: "1.3.0",
+      latest_version: "1.3.0",
       release_url: "https://tangchengjiao.github.io/nuviora-hub/",
     };
   }

@@ -14,8 +14,10 @@ import { WorkspaceTab } from "./components/WorkspaceTab";
 import { SkillMarketTab } from "./components/SkillMarketTab";
 import { SupportModal } from "./components/SupportModal";
 import type {
+  AccountKind,
+  AccountProfile,
   CodexDetectResult,
-  KeyProfile,
+  ExistingConfig,
   SkillCatalogResponse,
   SupportScenario,
   SystemInfo,
@@ -24,18 +26,19 @@ import type {
   VerifyResult,
 } from "./types";
 import {
-  applyAndLaunch,
+  captureCurrentOfficialAccount,
   checkToolboxUpdate,
-  deleteKeyProfile,
+  deleteAccountProfile,
   detectCodexApp,
   fetchSkillCatalog,
   getSystemInfo,
   launchCodexApp,
-  listKeyProfiles,
+  listAccountProfiles,
   openExternalUrl,
   readExistingConfig,
   restartCodexApp,
-  saveKeyProfile,
+  saveRelayAccount,
+  switchAccountProfile,
   verifyApiKey,
 } from "./lib/tauriApi";
 
@@ -52,17 +55,29 @@ export const App: React.FC = () => {
   const [detecting, setDetecting] = useState(true);
   const [codexState, setCodexState] = useState<CodexDetectResult | null>(null);
 
+  const [activeMode, setActiveMode] = useState<AccountKind>("nuviora");
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [providerName, setProviderName] = useState("Nuviora AI");
   const [baseUrl, setBaseUrl] = useState("https://api.nuviora.pro/v1");
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("gpt-6.1-sol");
   const [enableFeatures, setEnableFeatures] = useState(true);
+
+  const [officialAuthPresent, setOfficialAuthPresent] = useState(false);
+  const [officialEmailMasked, setOfficialEmailMasked] = useState<string | null>(
+    null
+  );
+  const [officialPlanLabel, setOfficialPlanLabel] = useState<string | null>(
+    null
+  );
+  const [catalogReady, setCatalogReady] = useState(false);
 
   const [verifying, setVerifying] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [usage, setUsage] = useState<UsageSnapshot | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
-  const [profiles, setProfiles] = useState<KeyProfile[]>([]);
+  const [profiles, setProfiles] = useState<AccountProfile[]>([]);
   const [catalog, setCatalog] = useState<SkillCatalogResponse | null>(null);
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<ToolboxUpdateInfo | null>(null);
@@ -81,13 +96,27 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 3600);
+    const id = window.setTimeout(() => setToast(null), 3800);
     return () => window.clearTimeout(id);
   }, [toast]);
 
   const openSupport = (scenario: SupportScenario = "trial") => {
     setSupportScenario(scenario);
     setSupportOpen(true);
+  };
+
+  const applyConfigToState = (cfg: ExistingConfig) => {
+    setActiveMode(cfg.active_mode);
+    setActiveProfileId(cfg.active_profile_id);
+    setProviderName(cfg.provider_name || "Nuviora AI");
+    if (cfg.base_url) setBaseUrl(cfg.base_url);
+    setApiKey(cfg.api_key || "");
+    if (cfg.model) setModel(cfg.model);
+    setEnableFeatures(cfg.enable_features);
+    setOfficialAuthPresent(cfg.official_auth_present);
+    setOfficialEmailMasked(cfg.official_email_masked);
+    setOfficialPlanLabel(cfg.official_plan_label);
+    setCatalogReady(cfg.catalog_ready);
   };
 
   const refreshDetect = async () => {
@@ -131,10 +160,13 @@ export const App: React.FC = () => {
     }
   };
 
-  const loadProfiles = async () => {
+  const loadVault = async () => {
     try {
-      const list = await listKeyProfiles();
-      setProfiles(list);
+      const v = await listAccountProfiles();
+      setProfiles(v.profiles);
+      setActiveProfileId(v.active_profile_id);
+      setOfficialAuthPresent(v.official_auth_present);
+      setCatalogReady(v.catalog_ready);
     } catch {
       // ignore
     }
@@ -143,18 +175,15 @@ export const App: React.FC = () => {
   useEffect(() => {
     getSystemInfo().then(setSysInfo).catch(() => {});
     loadSkills();
-    loadProfiles();
     checkToolboxUpdate().then(setUpdateInfo).catch(() => {});
 
-    Promise.all([detectCodexApp(), readExistingConfig()])
-      .then(([detected, cfg]) => {
+    Promise.all([detectCodexApp(), readExistingConfig(), listAccountProfiles()])
+      .then(([detected, cfg, vault]) => {
         setCodexState(detected);
         setDetecting(false);
-        if (cfg.base_url) setBaseUrl(cfg.base_url);
-        if (cfg.model) setModel(cfg.model);
-        setEnableFeatures(cfg.enable_features);
-        if (cfg.api_key) {
-          setApiKey(cfg.api_key);
+        applyConfigToState(cfg);
+        setProfiles(vault.profiles);
+        if (cfg.active_mode !== "official" && cfg.api_key) {
           refreshUsage(cfg.base_url, cfg.api_key);
         }
       })
@@ -182,57 +211,108 @@ export const App: React.FC = () => {
     } else {
       refreshUsage(params.baseUrl, params.apiKey);
     }
-    const updatedProfiles = await saveKeyProfile({
+    const [cfg, vault] = await Promise.all([
+      readExistingConfig(),
+      listAccountProfiles(),
+    ]);
+    applyConfigToState(cfg);
+    setProfiles(vault.profiles);
+  };
+
+  const handleSwitchProfile = async (
+    p: AccountProfile,
+    autoRestart: boolean
+  ) => {
+    try {
+      setUsage(null);
+      setVerifyError(null);
+      const launchMode = autoRestart ? "restart" : "none";
+      const res = await switchAccountProfile({
+        id: p.id,
+        launchMode,
+        enableFeatures,
+      });
+      applyConfigToState(res.config);
+      setProfiles(res.vault.profiles);
+      if (res.config.active_mode === "official") {
+        setUsage(null);
+        setVerifyError(null);
+      } else if (res.config.api_key) {
+        if (p.relay?.cached_models?.length) {
+          setModels(p.relay.cached_models);
+        }
+        refreshUsage(res.config.base_url, res.config.api_key);
+      }
+      showToast(res.message, "success");
+    } catch (err) {
+      showToast(String(err), "error");
+    }
+  };
+
+  const handleCaptureOfficial = async (label?: string) => {
+    try {
+      const vault = await captureCurrentOfficialAccount(label);
+      const cfg = await readExistingConfig();
+      applyConfigToState(cfg);
+      setProfiles(vault.profiles);
+      showToast("已安全收录当前官方会员账号到本地隔离快照仓！", "success");
+    } catch (err) {
+      showToast(String(err), "error");
+      throw err;
+    }
+  };
+
+  const handleSaveRelayAccount = async (params: {
+    kind: "nuviora" | "custom";
+    label: string;
+    providerName?: string;
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    cachedModels: string[];
+    switchImmediately: boolean;
+    autoRestart: boolean;
+  }) => {
+    const vault = await saveRelayAccount({
+      kind: params.kind,
       label: params.label,
+      providerName: params.providerName,
       baseUrl: params.baseUrl,
       apiKey: params.apiKey,
       model: params.model,
+      cachedModels: params.cachedModels,
     });
-    setProfiles(updatedProfiles);
-  };
+    setProfiles(vault.profiles);
 
-  const handleSwitchProfile = async (p: KeyProfile) => {
-    const res = await verifyApiKey(p.base_url, p.api_key);
-    if (!res.ok) {
-      showToast(res.error || "该密钥当前不可用，未切换配置", "error");
-      return;
+    if (params.switchImmediately) {
+      const normUrl = (u: string) => {
+        const t = u.trim().replace(/\/+$/, "").toLowerCase();
+        return t.endsWith("/v1") ? t : `${t}/v1`;
+      };
+      const targetUrl = normUrl(params.baseUrl);
+      const created = vault.profiles.find(
+        (p) =>
+          p.relay &&
+          p.relay.api_key === params.apiKey.trim() &&
+          normUrl(p.relay.base_url) === targetUrl
+      );
+      if (created) {
+        await handleSwitchProfile(created, params.autoRestart);
+        return;
+      }
     }
-    await applyAndLaunch({
-      baseUrl: p.base_url,
-      apiKey: p.api_key,
-      model: p.model || model,
-      enableFeatures,
-      shouldLaunch: false,
-    });
-    setBaseUrl(p.base_url);
-    setApiKey(p.api_key);
-    setModel(p.model || model);
-    setModels(res.models);
-    setUsage(res.usage);
-    setVerifyError(null);
-    showToast(`已切换至「${p.label}」，点「重启 Codex」即可立即生效！`, "success");
-  };
-
-  const handleAddProfile = async (label: string, newKey: string) => {
-    const res = await verifyApiKey(baseUrl, newKey);
-    if (!res.ok) {
-      showToast(res.error || "密钥验证未通过，请核对后再添加", "error");
-      return;
-    }
-    const updated = await saveKeyProfile({
-      label,
-      baseUrl,
-      apiKey: newKey,
-      model,
-    });
-    setProfiles(updated);
-    showToast(`已验证并保存「${label}」到凭证夹！`, "success");
+    showToast(`已保存「${params.label}」到通行证切换台！`, "success");
   };
 
   const handleDeleteProfile = async (id: string) => {
-    const updated = await deleteKeyProfile(id);
-    setProfiles(updated);
-    showToast("已从本地凭证夹移除", "info");
+    try {
+      const vault = await deleteAccountProfile(id);
+      setProfiles(vault.profiles);
+      setActiveProfileId(vault.active_profile_id);
+      showToast("已从本地通行证切换台移除", "info");
+    } catch (err) {
+      showToast(String(err), "error");
+    }
   };
 
   const handleLaunchCodex = async () => {
@@ -249,7 +329,7 @@ export const App: React.FC = () => {
     const ok = await restartCodexApp();
     showToast(
       ok
-        ? "已重启外部 Codex 桌面端，最新配置与技能已生效！"
+        ? "已重启外部 Codex 桌面端，最新通行证与模型列表已生效！"
         : "未能重启外部 Codex，请检查是否已安装",
       ok ? "success" : "error"
     );
@@ -266,11 +346,25 @@ export const App: React.FC = () => {
     }
   })();
 
+  const modeBadgeLabel =
+    activeMode === "official"
+      ? `官方直连${officialPlanLabel ? ` · ${officialPlanLabel}` : ""}`
+      : activeMode === "custom"
+      ? `第三方中转 · ${providerName}`
+      : "诺维算力";
+
+  const modeBadgeStyle =
+    activeMode === "official"
+      ? "bg-emerald-50 border-emerald-200/80 text-emerald-700"
+      : activeMode === "custom"
+      ? "bg-violet-50 border-violet-200/80 text-violet-700"
+      : "bg-blue-50 border-blue-200/80 text-blue-700";
+
   return (
     <div className="h-screen flex flex-col bg-slate-50 text-slate-900 select-none overflow-hidden">
-      {/* Sleek Modern Horizontal SaaS Top Navbar (Zero empty sidebar!) */}
+      {/* Sleek Modern Horizontal SaaS Top Navbar */}
       <header className="shrink-0 h-14 px-6 bg-white/95 backdrop-blur border-b border-slate-200/85 flex items-center justify-between gap-4">
-        {/* Left: Brand + Live Codex Pill */}
+        {/* Left: Brand + Active Route Pill */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2.5">
             <Logo className="w-7 h-7 shadow-sm shrink-0" />
@@ -282,7 +376,7 @@ export const App: React.FC = () => {
                 Nuviora Hub
               </span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
-                v{sysInfo?.app_version || "1.2.0"}
+                v{sysInfo?.app_version || "1.3.0"}
               </span>
             </div>
           </div>
@@ -290,16 +384,22 @@ export const App: React.FC = () => {
           <span
             className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
               codexState?.installed
-                ? "bg-emerald-50 border-emerald-200/80 text-emerald-700"
+                ? modeBadgeStyle
                 : "bg-amber-50 border-amber-200 text-amber-700"
             }`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                codexState?.installed ? "bg-emerald-500" : "bg-amber-500"
+                !codexState?.installed
+                  ? "bg-amber-500"
+                  : activeMode === "official"
+                  ? "bg-emerald-500"
+                  : activeMode === "custom"
+                  ? "bg-violet-500"
+                  : "bg-blue-500"
               }`}
             />
-            {codexState?.installed ? "Codex 已就绪" : "待安装 Codex"}
+            {codexState?.installed ? modeBadgeLabel : "待安装 Codex"}
           </span>
         </div>
 
@@ -367,7 +467,7 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Fluid Full-Width Main Content (Zero ugly side margins even at 1920x1080!) */}
+      {/* Fluid Full-Width Main Content */}
       <main className="flex-1 overflow-y-auto">
         <div className="w-full max-w-[1400px] mx-auto px-6 py-5">
           {activeTab === "workspace" ? (
@@ -375,6 +475,13 @@ export const App: React.FC = () => {
               sysInfo={sysInfo}
               codexState={codexState}
               detecting={detecting}
+              activeMode={activeMode}
+              activeProfileId={activeProfileId}
+              providerName={providerName}
+              officialAuthPresent={officialAuthPresent}
+              officialEmailMasked={officialEmailMasked}
+              officialPlanLabel={officialPlanLabel}
+              catalogReady={catalogReady}
               activeBaseUrl={baseUrl}
               activeKey={apiKey}
               activeModel={model}
@@ -388,11 +495,13 @@ export const App: React.FC = () => {
               portalUrl={portalUrl}
               onRefreshDetect={refreshDetect}
               onRefreshUsage={refreshUsage}
+              onRefreshVault={loadVault}
               onConfigSaved={handleConfigSaved}
               onLaunchCodex={handleLaunchCodex}
               onRestartCodex={handleRestartCodex}
               onSwitchProfile={handleSwitchProfile}
-              onAddProfile={handleAddProfile}
+              onCaptureOfficial={handleCaptureOfficial}
+              onSaveRelayAccount={handleSaveRelayAccount}
               onDeleteProfile={handleDeleteProfile}
               onGoSkills={() => setActiveTab("skills")}
               onOpenSupport={openSupport}
@@ -411,7 +520,9 @@ export const App: React.FC = () => {
 
       {/* Ultra-slim Compliant Footer Strip */}
       <footer className="shrink-0 h-7 px-6 bg-white border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-400">
-        <span>诺维 AI · Nuviora Hub · MIT 开源免费 · 配置安全存于本机</span>
+        <span>
+          诺维 AI · Nuviora Hub · MIT 开源免费 · 官方快照与中转密钥均仅存于本机
+        </span>
         <span>独立第三方配置助手，与官方无关联</span>
       </footer>
 

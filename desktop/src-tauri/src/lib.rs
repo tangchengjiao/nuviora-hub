@@ -1,3 +1,5 @@
+mod vault;
+
 use chrono::Local;
 #[cfg(target_os = "macos")]
 use futures_util::StreamExt;
@@ -15,7 +17,10 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use toml_edit::{DocumentMut, Item, Table, value as toml_val};
+use vault::{
+    AccountKind, AccountProfile, AccountVaultView, DEFAULT_BASE_URL, DEFAULT_MODEL,
+    normalize_base_url, sanitize_single_line,
+};
 use zip::ZipArchive;
 
 #[cfg(target_os = "windows")]
@@ -24,8 +29,6 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-const DEFAULT_BASE_URL: &str = "https://api.nuviora.pro/v1";
-const DEFAULT_MODEL: &str = "gpt-6.1-sol";
 #[cfg(target_os = "windows")]
 const MS_STORE_PRODUCT_ID: &str = "9PLM9XGG6VKS";
 #[cfg(target_os = "macos")]
@@ -77,27 +80,6 @@ fn codex_skills_dir() -> Result<PathBuf, String> {
     Ok(codex_home_dir()?.join("skills"))
 }
 
-fn profiles_file_path() -> Result<PathBuf, String> {
-    Ok(codex_home_dir()?.join("nuviora_profiles.json"))
-}
-
-fn sanitize_single_line(raw: &str) -> String {
-    raw.replace(['\r', '\n'], "").trim().to_string()
-}
-
-fn normalize_base_url(raw: &str) -> String {
-    let trimmed = sanitize_single_line(raw);
-    let trimmed = trimmed.trim_end_matches('/');
-    if trimmed.is_empty() {
-        return DEFAULT_BASE_URL.to_string();
-    }
-    if trimmed.ends_with("/v1") {
-        trimmed.to_string()
-    } else {
-        format!("{}/v1", trimmed)
-    }
-}
-
 // ============================================================================
 // Data Contracts
 // ============================================================================
@@ -143,10 +125,18 @@ struct LocalInstallerCandidate {
 #[derive(Serialize)]
 struct ExistingConfig {
     exists: bool,
+    active_mode: String, // "official" | "nuviora" | "custom"
+    active_profile_id: Option<String>,
+    provider_id: String,
+    provider_name: String,
     base_url: String,
     api_key: String,
     model: String,
     enable_features: bool,
+    official_auth_present: bool,
+    official_email_masked: Option<String>,
+    official_plan_label: Option<String>,
+    catalog_ready: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -184,6 +174,18 @@ struct ApplyResult {
     ok: bool,
     config_path: String,
     launched: bool,
+    catalog_models_count: usize,
+    message: String,
+}
+
+#[derive(Serialize)]
+struct SwitchAccountResult {
+    ok: bool,
+    launched: bool,
+    active_profile: AccountProfile,
+    vault: AccountVaultView,
+    config: ExistingConfig,
+    catalog_models_count: usize,
     message: String,
 }
 
@@ -1358,146 +1360,89 @@ async fn verify_api_key(base_url: String, api_key: String) -> Result<VerifyResul
 }
 
 // ============================================================================
-// Lossless TOML Config & Multi-Key Profile Vault
+// Lossless TOML Config & 3-Way Account/Relay Vault (v1.3.0)
 // ============================================================================
+
+async fn fetch_models_best_effort(base_url: &str, api_key: &str) -> Vec<String> {
+    let clean_key = sanitize_single_line(api_key);
+    if clean_key.is_empty() {
+        return vec![];
+    }
+    let base = normalize_base_url(base_url);
+    let url = format!("{}/models", base);
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .build()
+    else {
+        return vec![];
+    };
+    let Ok(resp) = client
+        .get(&url)
+        .header("Authorization", format!("Bearer {}", clean_key))
+        .send()
+        .await
+    else {
+        return vec![];
+    };
+    if !resp.status().is_success() {
+        return vec![];
+    }
+    let Ok(json) = resp.json::<Value>().await else {
+        return vec![];
+    };
+    let mut models = Vec::new();
+    if let Some(arr) = json.get("data").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+                models.push(id.to_string());
+            }
+        }
+    } else if let Some(arr) = json.get("models").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(id) = item
+                .get("id")
+                .or_else(|| item.get("slug"))
+                .and_then(|v| v.as_str())
+            {
+                models.push(id.to_string());
+            }
+        }
+    }
+    models.sort();
+    models.dedup();
+    models
+}
+
+fn build_existing_config(codex_dir: &PathBuf, vault_state: &vault::ProfileVault) -> ExistingConfig {
+    let st = vault::detect_active_state(codex_dir, vault_state);
+    ExistingConfig {
+        exists: st.config_exists,
+        active_mode: st.active_mode,
+        active_profile_id: st.active_profile_id,
+        provider_id: st.provider_id,
+        provider_name: st.provider_name,
+        base_url: st.base_url,
+        api_key: st.api_key,
+        model: st.model,
+        enable_features: st.enable_features,
+        official_auth_present: st.official_auth_present,
+        official_email_masked: st.official_email_masked,
+        official_plan_label: st.official_plan_label,
+        catalog_ready: st.catalog_ready,
+    }
+}
+
+static VAULT_LOCK: Mutex<()> = Mutex::new(());
 
 #[tauri::command]
 fn read_existing_config() -> Result<ExistingConfig, String> {
-    let cfg_path = codex_home_dir()?.join("config.toml");
-    if !cfg_path.exists() {
-        return Ok(ExistingConfig {
-            exists: false,
-            base_url: DEFAULT_BASE_URL.to_string(),
-            api_key: String::new(),
-            model: DEFAULT_MODEL.to_string(),
-            enable_features: true,
-        });
-    }
-
-    let text = fs::read_to_string(&cfg_path).unwrap_or_default();
-    if let Ok(doc) = text.parse::<DocumentMut>() {
-        let model = doc
-            .get("model")
-            .and_then(|v| v.as_str())
-            .unwrap_or(DEFAULT_MODEL)
-            .to_string();
-        let provider_key = doc
-            .get("model_provider")
-            .and_then(|v| v.as_str())
-            .unwrap_or("nuviora");
-
-        let provider_tbl = doc
-            .get("model_providers")
-            .and_then(|v| v.as_table())
-            .and_then(|t| t.get(provider_key).or_else(|| t.iter().next().map(|(_, v)| v)))
-            .and_then(|v| v.as_table());
-
-        let base_url = provider_tbl
-            .and_then(|t| t.get("base_url"))
-            .and_then(|v| v.as_str())
-            .unwrap_or(DEFAULT_BASE_URL)
-            .to_string();
-        let api_key = provider_tbl
-            .and_then(|t| t.get("experimental_bearer_token"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let enable_features = doc
-            .get("features")
-            .and_then(|v| v.as_table())
-            .and_then(|t| t.get("image_generation"))
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
-
-        return Ok(ExistingConfig {
-            exists: true,
-            base_url,
-            api_key,
-            model,
-            enable_features,
-        });
-    }
-
-    Ok(ExistingConfig {
-        exists: true,
-        base_url: DEFAULT_BASE_URL.to_string(),
-        api_key: String::new(),
-        model: DEFAULT_MODEL.to_string(),
-        enable_features: true,
-    })
-}
-
-pub(crate) fn merge_codex_toml(
-    existing_text: Option<&str>,
-    base_url: &str,
-    api_key: &str,
-    model: &str,
-    enable_features: bool,
-) -> String {
-    let base = normalize_base_url(base_url);
-    let catalog_url = format!("{}/models", base);
-    let clean_key = sanitize_single_line(api_key);
-    let clean_model = {
-        let m = sanitize_single_line(model);
-        if m.is_empty() {
-            DEFAULT_MODEL.to_string()
-        } else {
-            m
-        }
-    };
-
-    let provider_id = if base.contains("nuviora") {
-        "nuviora"
-    } else {
-        "custom_api"
-    };
-    let provider_name = if base.contains("nuviora") {
-        "Nuviora AI"
-    } else {
-        "Custom OpenAI Provider"
-    };
-
-    let mut doc = existing_text
-        .and_then(|t| t.parse::<DocumentMut>().ok())
-        .unwrap_or_else(DocumentMut::new);
-
-    doc["model_provider"] = toml_val(provider_id);
-    doc["model"] = toml_val(clean_model);
-    doc["model_reasoning_effort"] = toml_val("medium");
-    doc["disable_response_storage"] = toml_val(true);
-
-    if doc.get("model_providers").and_then(|i| i.as_table()).is_none() {
-        doc["model_providers"] = Item::Table(Table::new());
-    }
-    if let Some(providers) = doc["model_providers"].as_table_mut() {
-        let mut p_tbl = Table::new();
-        p_tbl["name"] = toml_val(provider_name);
-        p_tbl["base_url"] = toml_val(base);
-        p_tbl["model_catalog_url"] = toml_val(catalog_url);
-        p_tbl["wire_api"] = toml_val("responses");
-        p_tbl["requires_openai_auth"] = toml_val(false);
-        p_tbl["experimental_bearer_token"] = toml_val(clean_key);
-        let mut headers = toml_edit::InlineTable::new();
-        headers.insert(
-            "x-openai-actor-authorization",
-            "local-image-extension".into(),
-        );
-        p_tbl["http_headers"] = toml_edit::value(headers);
-        providers[provider_id] = Item::Table(p_tbl);
-    }
-
-    if doc.get("features").and_then(|i| i.as_table()).is_none() {
-        doc["features"] = Item::Table(Table::new());
-    }
-    if let Some(features) = doc["features"].as_table_mut() {
-        features["api_key_model_discovery"] = toml_val(true);
-        if enable_features {
-            features["image_generation"] = toml_val(true);
-            features["goals"] = toml_val(true);
-        }
-    }
-
-    doc.to_string()
+    let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let codex_dir = codex_home_dir()?;
+    let mut v = vault::load_or_migrate_vault(&codex_dir);
+    let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
+    vault::ensure_current_config_enrolled(&codex_dir, &mut v);
+    let _ = vault::save_vault(&codex_dir, &v);
+    Ok(build_existing_config(&codex_dir, &v))
 }
 
 #[cfg(target_os = "windows")]
@@ -1651,32 +1596,64 @@ async fn apply_and_launch(
     enable_features: bool,
     should_launch: bool,
     should_restart: Option<bool>,
+    label: Option<String>,
+    provider_name: Option<String>,
+    provider_id: Option<String>,
+    models: Option<Vec<String>>,
 ) -> Result<ApplyResult, String> {
     let clean_key = sanitize_single_line(&api_key);
     if clean_key.is_empty() {
         return Err("请先输入有效的 API 密钥".to_string());
     }
 
-    let codex_dir = codex_home_dir()?;
-    fs::create_dir_all(&codex_dir).map_err(|e| format!("创建配置目录失败: {}", e))?;
+    let fetched_models = match models {
+        Some(list) if !list.is_empty() => list,
+        _ => fetch_models_best_effort(&base_url, &clean_key).await,
+    };
 
-    let config_path = codex_dir.join("config.toml");
-    let existing = fs::read_to_string(&config_path).ok();
-    if config_path.exists() {
-        let backup = codex_dir.join("config.toml.bak");
-        let _ = fs::copy(&config_path, backup);
-    }
+    let outcome = {
+        let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let codex_dir = codex_home_dir()?;
+        fs::create_dir_all(&codex_dir).map_err(|e| format!("创建配置目录失败: {}", e))?;
 
-    let merged = merge_codex_toml(
-        existing.as_deref(),
-        &base_url,
-        &clean_key,
-        &model,
-        enable_features,
-    );
+        let mut v = vault::load_or_migrate_vault(&codex_dir);
+        // Preserve any existing official login before touching active config!
+        let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None)?;
 
-    fs::write(&config_path, merged.as_bytes())
-        .map_err(|e| format!("写入配置文件失败: {}", e))?;
+        let kind = if vault::is_nuviora_url(&base_url) {
+            AccountKind::Nuviora
+        } else {
+            AccountKind::Custom
+        };
+        let saved_profile = vault::upsert_relay_profile(
+            &mut v,
+            None,
+            kind,
+            label.unwrap_or_default(),
+            provider_name,
+            provider_id,
+            base_url,
+            clean_key,
+            model,
+            if fetched_models.is_empty() {
+                None
+            } else {
+                Some(fetched_models.clone())
+            },
+        )?;
+
+        vault::switch_profile_on_disk(
+            &codex_dir,
+            &mut v,
+            &saved_profile.id,
+            enable_features,
+            if fetched_models.is_empty() {
+                None
+            } else {
+                Some(&fetched_models)
+            },
+        )?
+    };
 
     let launched = if should_restart.unwrap_or(false) {
         tokio::task::spawn_blocking(restart_codex_sync)
@@ -1692,61 +1669,243 @@ async fn apply_and_launch(
 
     let want_open = should_launch || should_restart.unwrap_or(false);
     let message = if launched {
-        "配置已保存，并已为你拉起外部 Codex 桌面端！".to_string()
+        format!(
+            "配置已保存并生成 {} 个模型下拉目录，已为你拉起外部 Codex 桌面端！",
+            outcome.catalog_models_count
+        )
     } else if want_open {
         "配置已保存，但未拉起外部 Codex（请确认第 1 步已安装完成，或从桌面手动打开）".to_string()
     } else {
-        "配置已无损保存至 ~/.codex/config.toml！".to_string()
+        format!(
+            "配置已无损保存并生成 {} 个 Codex 可选模型目录！",
+            outcome.catalog_models_count
+        )
     };
 
     Ok(ApplyResult {
         ok: true,
-        config_path: config_path.to_string_lossy().to_string(),
+        config_path: outcome.config_path.to_string_lossy().to_string(),
         launched,
+        catalog_models_count: outcome.catalog_models_count,
         message,
     })
 }
 
-fn load_profiles_internal() -> Vec<KeyProfile> {
-    if let Ok(path) = profiles_file_path() {
-        if let Ok(txt) = fs::read_to_string(&path) {
-            if let Ok(list) = serde_json::from_str::<Vec<KeyProfile>>(&txt) {
-                return list;
-            }
-        }
-    }
-    vec![]
-}
-
-fn save_profiles_internal(list: &[KeyProfile]) -> Result<(), String> {
-    let dir = codex_home_dir()?;
-    fs::create_dir_all(&dir).map_err(|e| format!("创建配置目录失败: {}", e))?;
-    let path = profiles_file_path()?;
-    let json = serde_json::to_string_pretty(list).map_err(|e| format!("序列化失败: {}", e))?;
-    fs::write(&path, json.as_bytes()).map_err(|e| format!("写入凭证夹失败: {}", e))?;
-    Ok(())
+#[tauri::command]
+fn list_account_profiles() -> Result<AccountVaultView, String> {
+    let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let codex_dir = codex_home_dir()?;
+    let mut v = vault::load_or_migrate_vault(&codex_dir);
+    let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
+    vault::ensure_current_config_enrolled(&codex_dir, &mut v);
+    let _ = vault::save_vault(&codex_dir, &v);
+    Ok(vault::build_vault_view(&codex_dir, &v))
 }
 
 #[tauri::command]
-fn list_key_profiles() -> Result<Vec<KeyProfile>, String> {
-    let mut profiles = load_profiles_internal();
-    if profiles.is_empty() {
-        if let Ok(existing) = read_existing_config() {
-            if !existing.api_key.trim().is_empty() {
-                let p = KeyProfile {
-                    id: "default".to_string(),
-                    label: "当前默认密钥".to_string(),
-                    base_url: existing.base_url,
-                    api_key: existing.api_key,
-                    model: existing.model,
-                    updated_at: Local::now().format("%Y-%m-%d %H:%M").to_string(),
-                };
-                profiles.push(p);
-                let _ = save_profiles_internal(&profiles);
+fn capture_current_official_account(label: Option<String>) -> Result<AccountVaultView, String> {
+    let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let codex_dir = codex_home_dir()?;
+    let mut v = vault::load_or_migrate_vault(&codex_dir);
+    let captured = vault::sync_active_official_snapshot_if_present(
+        &codex_dir,
+        &mut v,
+        label.as_deref(),
+    )?;
+    if captured.is_none() {
+        return Err(
+            "未检测到当前已登录的官方 ChatGPT 账号（~/.codex/auth.json）。请先在 Codex 内登录一次官方账号，再点「收录当前官方账号」。".to_string(),
+        );
+    }
+    vault::save_vault(&codex_dir, &v)?;
+    Ok(vault::build_vault_view(&codex_dir, &v))
+}
+
+#[tauri::command]
+fn save_relay_account(
+    id: Option<String>,
+    kind: String,
+    label: String,
+    provider_name: Option<String>,
+    provider_id: Option<String>,
+    base_url: String,
+    api_key: String,
+    model: String,
+    cached_models: Option<Vec<String>>,
+) -> Result<AccountVaultView, String> {
+    let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let codex_dir = codex_home_dir()?;
+    let mut v = vault::load_or_migrate_vault(&codex_dir);
+    let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
+
+    let parsed_kind = match kind.to_lowercase().as_str() {
+        "custom" => AccountKind::Custom,
+        _ => AccountKind::Nuviora,
+    };
+
+    vault::upsert_relay_profile(
+        &mut v,
+        id,
+        parsed_kind,
+        label,
+        provider_name,
+        provider_id,
+        base_url,
+        api_key,
+        model,
+        cached_models,
+    )?;
+    vault::save_vault(&codex_dir, &v)?;
+    Ok(vault::build_vault_view(&codex_dir, &v))
+}
+
+#[tauri::command]
+async fn switch_account_profile(
+    id: String,
+    launch_mode: Option<String>,
+    enable_features: Option<bool>,
+) -> Result<SwitchAccountResult, String> {
+    let codex_dir = codex_home_dir()?;
+
+    // Read target relay info under brief lock before async network fetch
+    let fetch_target: Option<(String, String)> = {
+        let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let v = vault::load_or_migrate_vault(&codex_dir);
+        v.profiles
+            .iter()
+            .find(|p| p.id == id)
+            .and_then(|p| p.relay.as_ref())
+            .filter(|r| r.cached_models.is_empty())
+            .map(|r| (r.base_url.clone(), r.api_key.clone()))
+    };
+
+    let fetched_models = if let Some((url, key)) = fetch_target {
+        fetch_models_best_effort(&url, &key).await
+    } else {
+        vec![]
+    };
+
+    let (outcome, vault_view, config) = {
+        let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut v = vault::load_or_migrate_vault(&codex_dir);
+        let outcome = vault::switch_profile_on_disk(
+            &codex_dir,
+            &mut v,
+            &id,
+            enable_features.unwrap_or(true),
+            if fetched_models.is_empty() {
+                None
+            } else {
+                Some(&fetched_models)
+            },
+        )?;
+        let vault_view = vault::build_vault_view(&codex_dir, &v);
+        let config = build_existing_config(&codex_dir, &v);
+        (outcome, vault_view, config)
+    };
+
+    let mode_str = launch_mode.unwrap_or_else(|| "none".to_string());
+    let launched = match mode_str.as_str() {
+        "restart" => tokio::task::spawn_blocking(restart_codex_sync)
+            .await
+            .unwrap_or(false),
+        "launch" => tokio::task::spawn_blocking(launch_codex_sync)
+            .await
+            .unwrap_or(false),
+        _ => false,
+    };
+
+    let mode_desc = match outcome.target_profile.kind {
+        AccountKind::Official => format!("已切换至官方直连「{}」", outcome.target_profile.label),
+        AccountKind::Nuviora => format!(
+            "已切换至诺维算力「{}」并解锁 {} 个模型",
+            outcome.target_profile.label, outcome.catalog_models_count
+        ),
+        AccountKind::Custom => format!(
+            "已切换至第三方中转「{}」并解锁 {} 个模型",
+            outcome.target_profile.label, outcome.catalog_models_count
+        ),
+    };
+    let message = if launched {
+        format!("{}，已为你自动重启 Codex 桌面端！", mode_desc)
+    } else if mode_str == "none" {
+        format!("{}，点击「重启 Codex」立即生效！", mode_desc)
+    } else {
+        format!("{}（请确认 Codex 已安装，可手动重新打开）", mode_desc)
+    };
+
+    Ok(SwitchAccountResult {
+        ok: true,
+        launched,
+        active_profile: outcome.target_profile,
+        vault: vault_view,
+        config,
+        catalog_models_count: outcome.catalog_models_count,
+        message,
+    })
+}
+
+#[tauri::command]
+fn delete_account_profile(id: String) -> Result<AccountVaultView, String> {
+    let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let codex_dir = codex_home_dir()?;
+    let mut v = vault::load_or_migrate_vault(&codex_dir);
+    let live_active = vault::detect_active_state(&codex_dir, &v).active_profile_id;
+    if v.active_profile_id.as_deref() == Some(id.as_str())
+        || live_active.as_deref() == Some(id.as_str())
+    {
+        return Err("当前正在使用的通行证无法直接移除，请先切换至其他通行证后再删除".to_string());
+    }
+    let removed = v.profiles.iter().find(|p| p.id == id).cloned();
+    v.profiles.retain(|p| p.id != id);
+    if let Some(rem) = removed {
+        if let Some(off) = rem.official {
+            let snap_path = codex_dir
+                .join(vault::SNAPSHOTS_DIR_NAME)
+                .join(&off.snapshot_file);
+            if snap_path.exists() {
+                let _ = fs::remove_file(snap_path);
             }
         }
     }
-    Ok(profiles)
+    vault::save_vault(&codex_dir, &v)?;
+    Ok(vault::build_vault_view(&codex_dir, &v))
+}
+
+#[tauri::command]
+fn regenerate_model_catalog(
+    models: Option<Vec<String>>,
+    active_model: Option<String>,
+) -> Result<usize, String> {
+    let codex_dir = codex_home_dir()?;
+    let list = models.unwrap_or_default();
+    let active = active_model.unwrap_or_else(|| DEFAULT_MODEL.to_string());
+    let (_, count) = vault::synthesize_model_catalog_in_dir(&codex_dir, &list, &active)?;
+    Ok(count)
+}
+
+// Legacy v1.2.0 commands kept for backward compatibility
+#[tauri::command]
+fn list_key_profiles() -> Result<Vec<KeyProfile>, String> {
+    let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let codex_dir = codex_home_dir()?;
+    let mut v = vault::load_or_migrate_vault(&codex_dir);
+    vault::ensure_current_config_enrolled(&codex_dir, &mut v);
+    let _ = vault::save_vault(&codex_dir, &v);
+    Ok(v.profiles
+        .into_iter()
+        .filter_map(|p| {
+            let r = p.relay?;
+            Some(KeyProfile {
+                id: p.id,
+                label: p.label,
+                base_url: r.base_url,
+                api_key: r.api_key,
+                model: r.model,
+                updated_at: p.updated_at,
+            })
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -1757,65 +1916,29 @@ fn save_key_profile(
     api_key: String,
     model: String,
 ) -> Result<Vec<KeyProfile>, String> {
-    let clean_key = sanitize_single_line(&api_key);
-    if clean_key.is_empty() {
-        return Err("密钥不能为空".to_string());
-    }
-    let clean_label = {
-        let l = sanitize_single_line(&label);
-        if l.is_empty() {
-            "未命名密钥".to_string()
-        } else {
-            l
-        }
-    };
-    let mut profiles = load_profiles_internal();
-    let now = Local::now().format("%Y-%m-%d %H:%M").to_string();
-    let base = normalize_base_url(&base_url);
-    let mdl = {
-        let m = sanitize_single_line(&model);
-        if m.is_empty() { DEFAULT_MODEL.to_string() } else { m }
-    };
-
-    if let Some(existing_id) = id {
-        if let Some(item) = profiles.iter_mut().find(|p| p.id == existing_id) {
-            item.label = clean_label;
-            item.base_url = base;
-            item.api_key = clean_key;
-            item.model = mdl;
-            item.updated_at = now;
-            save_profiles_internal(&profiles)?;
-            return Ok(profiles);
-        }
-    }
-
-    // Deduplicate by exact api_key
-    if let Some(item) = profiles.iter_mut().find(|p| p.api_key == clean_key) {
-        item.label = clean_label;
-        item.base_url = base;
-        item.model = mdl;
-        item.updated_at = now;
+    let kind = if vault::is_nuviora_url(&base_url) {
+        "nuviora"
     } else {
-        profiles.push(KeyProfile {
-            id: format!("k_{}", Local::now().timestamp_millis()),
-            label: clean_label,
-            base_url: base,
-            api_key: clean_key,
-            model: mdl,
-            updated_at: now,
-        });
-    }
-
-    save_profiles_internal(&profiles)?;
-    Ok(profiles)
+        "custom"
+    };
+    let _ = save_relay_account(
+        id,
+        kind.to_string(),
+        label,
+        None,
+        None,
+        base_url,
+        api_key,
+        model,
+        None,
+    )?;
+    list_key_profiles()
 }
 
 #[tauri::command]
 fn delete_key_profile(id: String) -> Result<Vec<KeyProfile>, String> {
-    let mut profiles = load_profiles_internal();
-    profiles.retain(|p| p.id != id);
-    save_profiles_internal(&profiles)?;
-    Ok(profiles)
+    let _ = delete_account_profile(id)?;
+    list_key_profiles()
 }
 
 // ============================================================================
@@ -2003,7 +2126,7 @@ async fn search_skillhub(
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(7))
-        .user_agent("Nuviora-Hub/1.1.0")
+        .user_agent("Nuviora-Hub/1.3.0")
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -2274,7 +2397,7 @@ async fn install_skillhub_skill(
     );
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
-        .user_agent("Nuviora-Hub/1.1.0")
+        .user_agent("Nuviora-Hub/1.3.0")
         .build()
         .map_err(|e| format!("网络初始化失败: {}", e))?;
 
@@ -2403,7 +2526,7 @@ async fn check_toolbox_update() -> Result<ToolboxUpdateInfo, String> {
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
-        .user_agent("Nuviora-Hub/1.1.0")
+        .user_agent("Nuviora-Hub/1.3.0")
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -2457,6 +2580,12 @@ pub fn run() {
             apply_and_launch,
             launch_codex_app,
             restart_codex_app,
+            list_account_profiles,
+            capture_current_official_account,
+            save_relay_account,
+            switch_account_profile,
+            delete_account_profile,
+            regenerate_model_catalog,
             list_key_profiles,
             save_key_profile,
             delete_key_profile,
@@ -2546,17 +2675,22 @@ model = "old-model"
 command = "npx"
 args = ["-y", "demo-mcp"]
 "#;
-        let out = merge_codex_toml(
+        let out = vault::apply_relay_toml(
             Some(existing),
+            "nuviora",
+            "Nuviora AI",
             "https://api.nuviora.pro",
             "sk-test-123\n",
             "gpt-6.1-sol",
+            std::path::Path::new("C:\\Users\\Demo\\.codex\\nuviora_model_catalog.json"),
             true,
         );
         assert!(out.contains("[mcp_servers.my_db]"));
         assert!(out.contains("base_url = \"https://api.nuviora.pro/v1\""));
         assert!(out.contains("experimental_bearer_token = \"sk-test-123\""));
-        assert!(out.parse::<DocumentMut>().is_ok());
+        assert!(out.contains("model_catalog_json"));
+        assert!(!out.contains("model_catalog_url"));
+        assert!(out.parse::<toml_edit::DocumentMut>().is_ok());
     }
 
     #[test]

@@ -9,14 +9,25 @@ import {
   KeyRound,
   Loader2,
   RefreshCw,
+  Server,
   ShieldCheck,
   Sparkles,
+  UserCheck,
   Wallet,
 } from "lucide-react";
-import type { SupportScenario, UsageSnapshot } from "../types";
+import type {
+  AccountKind,
+  SupportScenario,
+  UsageSnapshot,
+} from "../types";
 import { openExternalUrl } from "../lib/tauriApi";
 
 interface QuotaDashboardCardProps {
+  activeMode: AccountKind;
+  providerName: string;
+  officialEmailMasked: string | null;
+  officialPlanLabel: string | null;
+  catalogReady: boolean;
   apiKey: string;
   models: string[];
   usage: UsageSnapshot | null;
@@ -24,6 +35,7 @@ interface QuotaDashboardCardProps {
   error: string | null;
   portalUrl: string;
   onRefresh: () => void;
+  onCaptureOfficial: () => Promise<void>;
   onGoSetup: () => void;
   onOpenSupport: (scenario: SupportScenario) => void;
 }
@@ -43,6 +55,11 @@ function formatTokens(n: number | undefined): string {
 }
 
 export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
+  activeMode,
+  providerName,
+  officialEmailMasked,
+  officialPlanLabel,
+  catalogReady,
   apiKey,
   models,
   usage,
@@ -50,13 +67,120 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
   error,
   portalUrl,
   onRefresh,
+  onCaptureOfficial,
   onGoSetup,
   onOpenSupport,
 }) => {
   const [showModels, setShowModels] = useState(false);
   const [showUsdTip, setShowUsdTip] = useState(false);
+  const [syncingOfficial, setSyncingOfficial] = useState(false);
 
-  // Empty state: no key configured
+  // Mode 1: Official ChatGPT Membership Mode
+  if (activeMode === "official") {
+    return (
+      <section className="rounded-2xl bg-white border border-emerald-200/90 shadow-soft overflow-hidden">
+        <div className="px-5 py-3 border-b border-emerald-100 flex items-center justify-between gap-2 bg-emerald-50/60">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              官方会员直连 · ChatGPT OAuth
+            </span>
+            {officialPlanLabel && (
+              <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-200/80 text-[11px] font-bold text-emerald-700">
+                {officialPlanLabel}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              setSyncingOfficial(true);
+              try {
+                await onCaptureOfficial();
+              } finally {
+                setSyncingOfficial(false);
+              }
+            }}
+            disabled={syncingOfficial}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-emerald-700 hover:bg-white border border-transparent hover:border-emerald-200 transition-all"
+            title="将最新登录态同步到本地隔离快照仓"
+          >
+            <RefreshCw
+              className={`w-3 h-3 ${syncingOfficial ? "animate-spin" : ""}`}
+            />
+            同步快照
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                <UserCheck className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="text-lg font-extrabold text-slate-900 tracking-tight">
+                  {officialEmailMasked || "官方 ChatGPT 账号"}
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  当前直连 OpenAI 官方会员额度与原生模型列表，本地登录态已安全快照备份
+                </p>
+              </div>
+            </div>
+
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-xs font-bold text-emerald-700">
+              <ShieldCheck className="w-4 h-4" />
+              官方全系模型直连
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-xl bg-slate-50 border border-slate-100 px-3.5 py-2.5">
+              <div className="text-[11px] text-slate-500">当前路由</div>
+              <div className="mt-0.5 text-sm font-bold text-slate-900">
+                官方直连
+              </div>
+              <div className="text-[10.5px] text-emerald-600 mt-0.5">
+                未注入任何中转配置
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-100 px-3.5 py-2.5">
+              <div className="text-[11px] text-slate-500">会员计划</div>
+              <div className="mt-0.5 text-sm font-bold text-slate-900">
+                {officialPlanLabel || "官方账号"}
+              </div>
+              <div className="text-[10.5px] text-slate-400 mt-0.5">
+                由 OpenAI 账号额度计费
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-100 px-3.5 py-2.5">
+              <div className="text-[11px] text-slate-500">切回保护</div>
+              <div className="mt-0.5 text-sm font-bold text-emerald-700">
+                快照已锁存
+              </div>
+              <div className="text-[10.5px] text-slate-400 mt-0.5">
+                随时秒切诺维/第三方中转
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <span>官方限额用满时，在右侧点一下即可无感切至诺维算力或第三方中转</span>
+            <button
+              type="button"
+              onClick={() => openExternalUrl("https://chatgpt.com/codex/settings/usage")}
+              className="inline-flex items-center gap-1 text-slate-500 hover:text-emerald-600 transition-colors shrink-0"
+            >
+              查看官方用量
+              <ExternalLink className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // Empty state: relay mode but no key configured yet
   if (!apiKey.trim()) {
     return (
       <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-5 flex items-center justify-between gap-4">
@@ -66,10 +190,10 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              待接入 API 密钥
+              待接入 API 密钥或官方账号
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              粘贴密钥后，无需登录网页账号即可在此实时查看美元余额与可用模型。
+              粘贴诺维/第三方中转密钥，或在右侧一键收录官方会员号，即刻解锁完整 Codex 模型列表。
             </p>
           </div>
         </div>
@@ -84,7 +208,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
             onClick={onGoSetup}
             className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors"
           >
-            去粘贴密钥
+            去配置密钥
           </button>
         </div>
       </div>
@@ -96,6 +220,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
   const isWallet = mode === "unrestricted";
   const isUnsupported = mode === "unsupported";
   const isInvalid = mode === "invalid" || (!!error && !usage);
+  const isCustomRelay = activeMode === "custom";
 
   const remaining = usage?.remaining ?? usage?.balance ?? null;
   const limit = usage?.limit ?? null;
@@ -126,7 +251,13 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
     <section className="rounded-2xl bg-white border border-slate-200/90 shadow-soft overflow-hidden">
       {/* Top Bar */}
       <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/60">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {isCustomRelay && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-[11px] font-bold text-violet-700">
+              <Server className="w-3 h-3" />
+              第三方中转 · {providerName}
+            </span>
+          )}
           {isLimited && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-[11px] font-semibold text-emerald-700">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -139,10 +270,10 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
               {usage?.plan_name || "钱包余额"} · 不限单钥上限
             </span>
           )}
-          {isUnsupported && (
+          {isUnsupported && !isCustomRelay && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200/70 text-[11px] font-semibold text-blue-700">
               <ShieldCheck className="w-3 h-3" />
-              第三方兼容节点 · 已连通
+              兼容节点 · 已连通
             </span>
           )}
           {isInvalid && (
@@ -157,12 +288,18 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
               正在同步实时额度...
             </span>
           )}
+          {catalogReady && !isInvalid && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50/80 text-[10.5px] font-semibold text-emerald-700">
+              <CheckCircle2 className="w-3 h-3" />
+              Codex 模型列表已同步
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {usage?.synced_at && (
             <span className="text-[11px] text-slate-400 font-mono">
-              同步于 {usage.synced_at}
+              {usage.synced_at}
             </span>
           )}
           <button
@@ -188,7 +325,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
                 {error || "当前密钥无效或已停用"}
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                请确认密钥是否复制完整，或联系专属顾问快速核查状态。
+                请确认密钥是否复制完整，或在右侧切换至其他可用通行证。
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -207,25 +344,45 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
             </div>
           </div>
         ) : isUnsupported ? (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
-            <div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                <span className="text-base font-bold text-slate-900">
-                  节点连通正常 · 已解锁 {models.length || "全系"} 个模型
-                </span>
+          <div className="space-y-3.5 py-0.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                  <span className="text-base font-bold text-slate-900">
+                    {providerName} 已连通 · 解锁 {models.length || "全系"} 个 Codex 下拉模型
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  已为 Codex 自动生成本地模型目录，重启 Codex 即可自由切换全部模型。该中转站未开放免登录查额接口，余额可前往对应控制台查看。
+                </p>
               </div>
-              <p className="text-xs text-slate-500 mt-1">
-                当前服务商未开放免登录自动查额接口，如需查看余额请前往对应网页控制台。
-              </p>
+              <button
+                onClick={() => openExternalUrl(portalUrl)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0"
+              >
+                前往控制台
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <button
-              onClick={() => openExternalUrl(portalUrl)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0"
-            >
-              前往控制台
-              <ExternalLink className="w-3.5 h-3.5" />
-            </button>
+
+            {models.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-wrap gap-1.5">
+                {models.slice(0, 14).map((m) => (
+                  <span
+                    key={m}
+                    className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-mono text-slate-700"
+                  >
+                    {m}
+                  </span>
+                ))}
+                {models.length > 14 && (
+                  <span className="px-2 py-0.5 text-[11px] text-slate-400">
+                    +{models.length - 14} 个模型
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -384,7 +541,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
                   {models.length || 19} 个全系模型
                 </div>
                 <div className="text-[10.5px] text-blue-600 font-medium mt-0.5">
-                  {showModels ? "收起清单" : "点击预览模型"}
+                  {showModels ? "收起清单" : "Codex 下拉可选"}
                 </div>
               </button>
             </div>

@@ -32,12 +32,58 @@ export interface LocalInstallerCandidate {
   modified_label: string;
 }
 
+export type AccountKind = "official" | "nuviora" | "custom";
+
+export interface OfficialMeta {
+  email_masked: string;
+  plan_type: string | null;
+  plan_label: string;
+  account_id: string | null;
+  snapshot_file: string;
+  last_refresh: string | null;
+  preferred_model: string | null;
+}
+
+export interface RelayMeta {
+  provider_id: string;
+  provider_name: string;
+  base_url: string;
+  api_key: string;
+  model: string;
+  cached_models: string[];
+}
+
+export interface AccountProfile {
+  id: string;
+  kind: AccountKind;
+  label: string;
+  updated_at: string;
+  official?: OfficialMeta | null;
+  relay?: RelayMeta | null;
+}
+
+export interface AccountVaultView {
+  active_profile_id: string | null;
+  active_mode: AccountKind;
+  official_auth_present: boolean;
+  catalog_ready: boolean;
+  profiles: AccountProfile[];
+}
+
 export interface ExistingConfig {
   exists: boolean;
+  active_mode: AccountKind;
+  active_profile_id: string | null;
+  provider_id: string;
+  provider_name: string;
   base_url: string;
   api_key: string;
   model: string;
   enable_features: boolean;
+  official_auth_present: boolean;
+  official_email_masked: string | null;
+  official_plan_label: string | null;
+  catalog_ready: boolean;
 }
 
 export interface UsageMetric {
@@ -77,6 +123,17 @@ export interface ApplyResult {
   ok: boolean;
   config_path: string;
   launched: boolean;
+  catalog_models_count: number;
+  message: string;
+}
+
+export interface SwitchAccountResult {
+  ok: boolean;
+  launched: boolean;
+  active_profile: AccountProfile;
+  vault: AccountVaultView;
+  config: ExistingConfig;
+  catalog_models_count: number;
   message: string;
 }
 

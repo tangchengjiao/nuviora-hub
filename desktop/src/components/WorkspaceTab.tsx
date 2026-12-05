@@ -14,6 +14,7 @@ import {
   Globe,
   Headphones,
   KeyRound,
+  Layers,
   Loader2,
   Plus,
   RefreshCw,
@@ -21,17 +22,20 @@ import {
   RotateCw,
   Save,
   Search,
+  Server,
   Settings2,
   ShieldCheck,
   Sparkles,
   Store,
   Trash2,
   Upload,
+  UserCheck,
 } from "lucide-react";
 import type {
+  AccountKind,
+  AccountProfile,
   CodexDetectResult,
   InstallProgressEvent,
-  KeyProfile,
   LocalInstallerCandidate,
   SkillItemView,
   SupportScenario,
@@ -51,6 +55,7 @@ import {
   verifyApiKey,
 } from "../lib/tauriApi";
 import { QuotaDashboardCard } from "./QuotaDashboardCard";
+import { AddAccountModal } from "./AddAccountModal";
 
 const MODEL_HINTS: Record<string, string> = {
   "gpt-6.1-sol": "推荐主力 · 综合速度最快",
@@ -76,10 +81,25 @@ function maskKey(k: string): string {
   return `${s.slice(0, 6)}...${s.slice(-4)}`;
 }
 
+function getHostLabel(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url.replace(/^https?:\/\//, "").split("/")[0] || url;
+  }
+}
+
 interface WorkspaceTabProps {
   sysInfo: SystemInfo | null;
   codexState: CodexDetectResult | null;
   detecting: boolean;
+  activeMode: AccountKind;
+  activeProfileId: string | null;
+  providerName: string;
+  officialAuthPresent: boolean;
+  officialEmailMasked: string | null;
+  officialPlanLabel: string | null;
+  catalogReady: boolean;
   activeBaseUrl: string;
   activeKey: string;
   activeModel: string;
@@ -88,11 +108,12 @@ interface WorkspaceTabProps {
   usage: UsageSnapshot | null;
   verifying: boolean;
   verifyError: string | null;
-  profiles: KeyProfile[];
+  profiles: AccountProfile[];
   installedSkills: SkillItemView[];
   portalUrl: string;
   onRefreshDetect: () => Promise<void>;
   onRefreshUsage: (base?: string, key?: string) => Promise<void>;
+  onRefreshVault: () => Promise<void>;
   onConfigSaved: (params: {
     baseUrl: string;
     apiKey: string;
@@ -103,8 +124,22 @@ interface WorkspaceTabProps {
   }) => Promise<void>;
   onLaunchCodex: () => Promise<void>;
   onRestartCodex: () => Promise<void>;
-  onSwitchProfile: (profile: KeyProfile) => Promise<void>;
-  onAddProfile: (label: string, apiKey: string) => Promise<void>;
+  onSwitchProfile: (
+    profile: AccountProfile,
+    autoRestart: boolean
+  ) => Promise<void>;
+  onCaptureOfficial: (label?: string) => Promise<void>;
+  onSaveRelayAccount: (params: {
+    kind: "nuviora" | "custom";
+    label: string;
+    providerName?: string;
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    cachedModels: string[];
+    switchImmediately: boolean;
+    autoRestart: boolean;
+  }) => Promise<void>;
   onDeleteProfile: (id: string) => Promise<void>;
   onGoSkills: () => void;
   onOpenSupport: (scenario: SupportScenario) => void;
@@ -115,6 +150,13 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   sysInfo,
   codexState,
   detecting,
+  activeMode,
+  activeProfileId,
+  providerName,
+  officialAuthPresent,
+  officialEmailMasked,
+  officialPlanLabel,
+  catalogReady,
   activeBaseUrl,
   activeKey,
   activeModel,
@@ -132,13 +174,16 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   onLaunchCodex,
   onRestartCodex,
   onSwitchProfile,
-  onAddProfile,
+  onCaptureOfficial,
+  onSaveRelayAccount,
   onDeleteProfile,
   onGoSkills,
   onOpenSupport,
   onNotify,
 }) => {
-  const isReady = !!codexState?.installed && activeKey.trim().length > 8;
+  const isReady =
+    !!codexState?.installed &&
+    (activeMode === "official" || activeKey.trim().length > 8);
 
   // Local editable form state
   const [apiKey, setApiKey] = useState(activeKey);
@@ -169,14 +214,14 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     LocalInstallerCandidate[]
   >([]);
 
-  // Launcher & profile state
+  // Launcher & 3-way profile switcher state
   const [launching, setLaunching] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
-  const [showAddProfile, setShowAddProfile] = useState(false);
-  const [newLabel, setNewLabel] = useState("");
-  const [newKey, setNewKey] = useState("");
-  const [addingProfile, setAddingProfile] = useState(false);
+  const [autoRestartOnSwitch, setAutoRestartOnSwitch] = useState(true);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addModalInitialKind, setAddModalInitialKind] =
+    useState<AccountKind>("nuviora");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const debounceRef = useRef<number | null>(null);
@@ -194,6 +239,9 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   useEffect(() => {
     setExpandEditor(!isReady);
   }, [isReady]);
+  useEffect(() => {
+    setLocalVerifyRes(null);
+  }, [activeProfileId, activeMode, activeKey, activeBaseUrl]);
 
   useEffect(() => {
     let unlistenProg: (() => void) | null = null;
@@ -278,14 +326,15 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       if (!silent) {
         onNotify(
           res.ok
-            ? `密钥有效！已解锁 ${res.models.length} 个模型`
+            ? `密钥有效！已解锁 ${res.models.length} 个 Codex 模型`
             : res.error || "密钥验证未通过",
           res.ok ? "success" : "error"
         );
       }
       return res;
     } catch (err) {
-      if (seq === verifySeqRef.current && !silent) onNotify(String(err), "error");
+      if (seq === verifySeqRef.current && !silent)
+        onNotify(String(err), "error");
       return null;
     } finally {
       if (seq === verifySeqRef.current) setLocalVerifying(false);
@@ -312,7 +361,9 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       await onRefreshDetect();
       if (detected.installed) {
         onNotify(
-          isUpgrade ? "Codex 桌面端已更新至最新版！" : "官方 Codex 桌面端安装成功！",
+          isUpgrade
+            ? "Codex 桌面端已更新至最新版！"
+            : "官方 Codex 桌面端安装成功！",
           "success"
         );
       }
@@ -374,7 +425,6 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     }
   };
 
-  // Distinct action: saveOnly vs saveAndLaunch (NEVER switches internal tabs!)
   const handleSaveConfig = async (
     shouldOpenCodex: boolean,
     forceSave = false
@@ -388,7 +438,10 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     try {
       let verified = localVerifyRes;
       const keyUnchangedAndValid =
-        cleanKey === activeKey && baseUrl === activeBaseUrl && !verifyError && !!usage;
+        cleanKey === activeKey &&
+        baseUrl === activeBaseUrl &&
+        !verifyError &&
+        !!usage;
 
       if (!forceSave && !keyUnchangedAndValid && (!verified || !verified.ok)) {
         verified = await runVerify(baseUrl, cleanKey, true);
@@ -402,28 +455,44 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         }
       }
 
+      const autoLabel =
+        keyAlias.trim() ||
+        profiles.find((p) => p.relay?.api_key === cleanKey)?.label ||
+        (verified?.usage?.mode === "quota_limited"
+          ? "诺维限额体验密钥"
+          : verified?.usage?.mode === "unrestricted"
+          ? "诺维主力钱包"
+          : baseUrl.toLowerCase().includes("nuviora")
+          ? "诺维算力密钥"
+          : `${getHostLabel(baseUrl)} 中转`);
+
+      const effectiveModel = (() => {
+        if (verified?.ok && verified.models.length > 0) {
+          if (verified.models.includes(model)) return model;
+          return (
+            verified.models.find((m) => m.includes("gpt-6.1-sol")) ||
+            verified.models.find((m) => m.includes("gpt-6")) ||
+            verified.models[0]
+          );
+        }
+        return model;
+      })();
+
       const res = await applyAndLaunch({
         baseUrl,
         apiKey: cleanKey,
-        model,
+        model: effectiveModel,
         enableFeatures,
         shouldLaunch: shouldOpenCodex,
         shouldRestart: shouldOpenCodex && !!codexState?.running,
+        label: autoLabel,
+        models: verified?.models?.length ? verified.models : models,
       });
-
-      const autoLabel =
-        keyAlias.trim() ||
-        profiles.find((p) => p.api_key === cleanKey)?.label ||
-        (verified?.usage?.mode === "quota_limited"
-          ? "限额体验密钥"
-          : verified?.usage?.mode === "unrestricted"
-          ? "主力钱包密钥"
-          : "诺维 AI 密钥");
 
       await onConfigSaved({
         baseUrl,
         apiKey: cleanKey,
-        model,
+        model: effectiveModel,
         enableFeatures,
         label: autoLabel,
         verifyResult: verified,
@@ -444,10 +513,10 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     }
   };
 
-  // Inline quick model switch on top ready bar
+  // Inline quick model switch on top ready bar (relay modes)
   const handleQuickModelChange = async (newModel: string) => {
     setModel(newModel);
-    if (!activeKey.trim()) return;
+    if (activeMode === "official" || !activeKey.trim()) return;
     try {
       await applyAndLaunch({
         baseUrl: activeBaseUrl,
@@ -455,6 +524,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         model: newModel,
         enableFeatures,
         shouldLaunch: false,
+        models: availableModels,
       });
       await onConfigSaved({
         baseUrl: activeBaseUrl,
@@ -462,10 +532,13 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         model: newModel,
         enableFeatures,
         label:
-          profiles.find((p) => p.api_key === activeKey)?.label || "当前密钥",
+          profiles.find((p) => p.id === activeProfileId)?.label || "当前配置",
         verifyResult: null,
       });
-      onNotify(`已切换默认模型为 ${newModel}（重启 Codex 生效）`, "success");
+      onNotify(
+        `已切换默认模型为 ${newModel} 并同步 Codex 模型目录（重启 Codex 生效）`,
+        "success"
+      );
     } catch (err) {
       onNotify(String(err), "error");
     }
@@ -491,22 +564,6 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     }
   };
 
-  const handleCreateProfile = async () => {
-    if (!newKey.trim()) {
-      onNotify("请输入新密钥", "error");
-      return;
-    }
-    setAddingProfile(true);
-    try {
-      await onAddProfile(newLabel.trim() || "新保存密钥", newKey.trim());
-      setNewLabel("");
-      setNewKey("");
-      setShowAddProfile(false);
-    } finally {
-      setAddingProfile(false);
-    }
-  };
-
   const handleCopyPrompt = async (skill: SkillItemView) => {
     try {
       await navigator.clipboard.writeText(skill.prompt_example);
@@ -526,10 +583,9 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       : DEFAULT_MODELS;
 
   const isWin = !sysInfo || sysInfo.os === "windows";
-  const activeProfileName =
-    profiles.find((p) => p.api_key === activeKey)?.label || "当前配置密钥";
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) || null;
+  const hasOfficialInVault = profiles.some((p) => p.kind === "official");
 
-  // Effective preview usage for right-column mirror while typing
   const displayedUsage =
     localVerifyRes?.ok && localVerifyRes.usage ? localVerifyRes.usage : usage;
   const displayedModels =
@@ -539,6 +595,11 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   const displayedError =
     localVerifyRes && !localVerifyRes.ok ? localVerifyRes.error : verifyError;
   const displayedKey = apiKey.trim() || activeKey;
+
+  const openAddModal = (kind: AccountKind) => {
+    setAddModalInitialKind(kind);
+    setAddModalOpen(true);
+  };
 
   // Reusable Config Form Block
   const renderConfigEditor = () => (
@@ -750,7 +811,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
               2
             </span>
             <h3 className="text-sm font-bold text-slate-900">
-              粘贴专属 API 密钥
+              粘贴诺维或第三方中转 API 密钥
             </h3>
           </div>
           <button
@@ -769,7 +830,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
               type={showKey ? "text" : "password"}
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="粘贴 sk- 开头密钥，自动验真并点亮右侧美元额度..."
+              placeholder="粘贴 sk- 开头密钥，自动验真并生成 Codex 完整模型下拉目录..."
               className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-xs font-mono text-slate-800 placeholder:font-sans"
             />
             <button
@@ -813,7 +874,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
             {localVerifyRes.ok ? (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                验证通过 · 解锁 {localVerifyRes.models.length || 19} 个模型
+                验证通过 · 自动解锁 {localVerifyRes.models.length || 19} 个 Codex 模型
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 font-medium">
@@ -882,17 +943,17 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                   className="rounded border-slate-300 text-blue-600"
                 />
                 <span>
-                  自动开启全系模型发现 + 原生图像生成 + 实时联网搜索（无损保留原 MCP 配置）
+                  自动生成 Codex 完整模型下拉目录 + 开启生图/联网（无损保留原 MCP 与官方登录快照）
                 </span>
               </label>
             </div>
           )}
         </div>
 
-        {/* Crystal-Clear Dual Action Row: Save Only vs Save & Launch Codex */}
+        {/* Crystal-Clear Dual Action Row */}
         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
           <div className="text-[11px] text-slate-400">
-            写入本地 <span className="font-mono">~/.codex/config.toml</span> 并存入凭证夹
+            自动备份官方登录态并生成 <span className="font-mono">nuviora_model_catalog.json</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {localVerifyRes && !localVerifyRes.ok && (
@@ -937,117 +998,180 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     </div>
   );
 
-  // Reusable Key Vault Card
-  const renderKeyVault = () => (
+  // Upgraded Cockpit-style 3-Way Account & Relay Switcher
+  const renderAccountSwitcher = () => (
     <section className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4">
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2">
-          <KeyRound className="w-4 h-4 text-blue-600" />
-          <h3 className="text-sm font-bold text-slate-900">我的密钥凭证夹</h3>
+          <Layers className="w-4 h-4 text-blue-600" />
+          <h3 className="text-sm font-bold text-slate-900">三栖通行证切换台</h3>
+          <span className="px-1.5 py-0.2 rounded-md bg-slate-100 text-[10.5px] font-bold text-slate-500">
+            {profiles.length}
+          </span>
         </div>
         <button
-          onClick={() => setShowAddProfile((v) => !v)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-xs font-semibold text-slate-700"
+          type="button"
+          onClick={() => openAddModal("nuviora")}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition-colors"
         >
           <Plus className="w-3.5 h-3.5" />
-          添加密钥
+          添加账号 / 中转
         </button>
       </div>
 
-      {showAddProfile && (
-        <div className="mb-3 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+      {/* Subtle Switch Behavior Bar */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500">
+        <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
           <input
-            type="text"
-            value={newLabel}
-            onChange={(e) => setNewLabel(e.target.value)}
-            placeholder="备注名（如：主力钱包 / 体验测试卡）"
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs outline-none focus:border-blue-500"
+            type="checkbox"
+            checked={autoRestartOnSwitch}
+            onChange={(e) => setAutoRestartOnSwitch(e.target.checked)}
+            className="rounded border-slate-300 text-blue-600"
           />
-          <input
-            type="password"
-            value={newKey}
-            onChange={(e) => setNewKey(e.target.value)}
-            placeholder="粘贴 sk- 开头的 API 密钥"
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-mono outline-none focus:border-blue-500"
-          />
-          <div className="flex justify-end gap-2">
+          <span>切换后自动重启 Codex 立即生效</span>
+        </label>
+        {!hasOfficialInVault && (
+          <button
+            type="button"
+            onClick={() => openAddModal("official")}
+            className="text-emerald-700 font-semibold hover:underline"
+          >
+            + 收录官方会员号
+          </button>
+        )}
+      </div>
+
+      {profiles.length === 0 ? (
+        <div className="py-6 text-center space-y-2.5">
+          <p className="text-xs text-slate-400">
+            可同时收纳官方 ChatGPT 会员号、诺维算力与第三方中转站，随时一键互切
+          </p>
+          <div className="flex justify-center gap-2">
             <button
-              onClick={() => setShowAddProfile(false)}
-              className="px-2.5 py-1 rounded-lg text-xs text-slate-500 hover:bg-slate-200/60"
+              type="button"
+              onClick={() => openAddModal("official")}
+              className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100"
             >
-              取消
+              收录官方会员
             </button>
             <button
-              onClick={handleCreateProfile}
-              disabled={addingProfile}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              type="button"
+              onClick={() => openAddModal("custom")}
+              className="px-3 py-1.5 rounded-lg bg-violet-50 text-violet-700 text-xs font-semibold hover:bg-violet-100"
             >
-              {addingProfile && <Loader2 className="w-3 h-3 animate-spin" />}
-              验证并保存
+              接第三方中转
             </button>
           </div>
         </div>
-      )}
-
-      {profiles.length === 0 ? (
-        <div className="py-5 text-center text-xs text-slate-400">
-          <p>保存多个密钥后可在此一键切换（如体验卡 ↔ 主力钱包）</p>
-        </div>
       ) : (
-        <div className="space-y-2 max-h-[190px] overflow-y-auto pr-0.5">
+        <div className="space-y-2 max-h-[260px] overflow-y-auto pr-0.5">
           {profiles.map((p) => {
-            const isAct = p.api_key === activeKey;
+            const isAct = p.id === activeProfileId;
             const isSw = switchingId === p.id;
+            const isOfficial = p.kind === "official";
+            const isCustom = p.kind === "custom";
+
+            const cardStyle = isAct
+              ? isOfficial
+                ? "bg-emerald-50/75 border-emerald-300"
+                : isCustom
+                ? "bg-violet-50/75 border-violet-300"
+                : "bg-blue-50/75 border-blue-300"
+              : "bg-slate-50/70 border-slate-200/75 hover:bg-white hover:border-slate-300";
+
+            const badgeClass = isOfficial
+              ? "bg-emerald-100 text-emerald-800"
+              : isCustom
+              ? "bg-violet-100 text-violet-800"
+              : "bg-blue-100 text-blue-800";
+
+            const badgeText = isOfficial
+              ? p.official?.plan_label
+                ? `官方 · ${p.official.plan_label}`
+                : "官方会员"
+              : isCustom
+              ? "第三方中转"
+              : "诺维算力";
+
+            const subLine = isOfficial
+              ? p.official?.email_masked || "ChatGPT OAuth 快照"
+              : p.relay
+              ? `${maskKey(p.relay.api_key)} · ${getHostLabel(p.relay.base_url)}`
+              : "";
+
             return (
               <div
                 key={p.id}
-                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
-                  isAct
-                    ? "bg-blue-50/70 border-blue-200"
-                    : "bg-slate-50/70 border-slate-200/70 hover:bg-slate-50"
-                }`}
+                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors ${cardStyle}`}
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-slate-900 truncate">
-                      {p.label}
-                    </span>
-                    {isAct && (
-                      <span className="px-1.5 py-0.2 rounded bg-blue-600 text-white text-[10px] font-semibold">
-                        使用中
-                      </span>
+                <div className="min-w-0 flex items-center gap-2.5">
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      isOfficial
+                        ? "bg-emerald-100 text-emerald-700"
+                        : isCustom
+                        ? "bg-violet-100 text-violet-700"
+                        : "bg-blue-100 text-blue-700"
+                    }`}
+                  >
+                    {isOfficial ? (
+                      <UserCheck className="w-4 h-4" />
+                    ) : isCustom ? (
+                      <Server className="w-4 h-4" />
+                    ) : (
+                      <Sparkles className="w-4 h-4" />
                     )}
                   </div>
-                  <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                    {maskKey(p.api_key)}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-slate-900 truncate max-w-[140px]">
+                        {p.label}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0 ${badgeClass}`}
+                      >
+                        {badgeText}
+                      </span>
+                      {isAct && (
+                        <span className="px-1.5 py-0.2 rounded bg-slate-900 text-white text-[10px] font-semibold shrink-0">
+                          使用中
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                      {subLine}
+                    </div>
                   </div>
                 </div>
+
                 <div className="flex items-center gap-1 shrink-0">
                   {!isAct && (
                     <button
+                      type="button"
                       onClick={async () => {
                         setSwitchingId(p.id);
                         try {
-                          await onSwitchProfile(p);
+                          await onSwitchProfile(p, autoRestartOnSwitch);
                         } finally {
                           setSwitchingId(null);
                         }
                       }}
                       disabled={isSw}
-                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-600 text-[11px] font-semibold text-slate-700"
+                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-600 text-[11px] font-bold text-slate-700 shadow-xs transition-colors"
                     >
                       {isSw ? (
                         <RefreshCw className="w-3 h-3 animate-spin" />
                       ) : (
-                        "切换"
+                        "一键切换"
                       )}
                     </button>
                   )}
-                  {profiles.length > 1 && (
+                  {!isAct && (
                     <button
+                      type="button"
                       onClick={() => onDeleteProfile(p.id)}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      title="移除"
+                      title="从切换台移除"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1126,41 +1250,65 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     </section>
   );
 
+  const bannerGradient =
+    activeMode === "official"
+      ? "from-slate-900 via-emerald-950 to-teal-950"
+      : activeMode === "custom"
+      ? "from-slate-900 via-violet-950 to-indigo-950"
+      : "from-slate-900 via-blue-950 to-indigo-950";
+
   return (
     <div className="space-y-5 pb-3">
-      {/* Ready Top Full-Width Launch Strip (Only when ready!) */}
+      {/* Ready Top Full-Width Launch Strip */}
       {isReady && (
-        <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 px-5 py-3.5 text-white shadow-card flex flex-wrap items-center justify-between gap-3">
+        <div
+          className={`rounded-2xl bg-gradient-to-r ${bannerGradient} px-5 py-3.5 text-white shadow-card flex flex-wrap items-center justify-between gap-3`}
+        >
           <div className="flex flex-wrap items-center gap-3 min-w-0">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-              <span className="text-sm font-bold">Codex 桌面端已就绪</span>
+              <span className="text-sm font-bold">
+                {activeMode === "official"
+                  ? `Codex 官方直连 · ${officialPlanLabel || "会员模式"}`
+                  : activeMode === "custom"
+                  ? `Codex 第三方中转 · ${providerName}`
+                  : "Codex 桌面端已就绪"}
+              </span>
               {codexState?.version && (
                 <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-sky-200">
                   v{codexState.version}
                 </span>
               )}
             </div>
-            <span className="text-slate-500 hidden sm:inline">|</span>
-            <div className="flex items-center gap-1.5 text-xs text-slate-300">
-              <span>主力模型：</span>
-              <select
-                value={model}
-                onChange={(e) => handleQuickModelChange(e.target.value)}
-                className="bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg px-2 py-1 text-xs font-mono text-sky-200 outline-none cursor-pointer"
-              >
-                {!availableModels.includes(model) && (
-                  <option value={model} className="text-slate-900">
-                    {model}
-                  </option>
-                )}
-                {availableModels.map((m) => (
-                  <option key={m} value={m} className="text-slate-900">
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
+
+            {activeMode !== "official" ? (
+              <>
+                <span className="text-slate-500 hidden sm:inline">|</span>
+                <div className="flex items-center gap-1.5 text-xs text-slate-300">
+                  <span>主力模型：</span>
+                  <select
+                    value={model}
+                    onChange={(e) => handleQuickModelChange(e.target.value)}
+                    className="bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg px-2 py-1 text-xs font-mono text-sky-200 outline-none cursor-pointer"
+                  >
+                    {!availableModels.includes(model) && (
+                      <option value={model} className="text-slate-900">
+                        {model}
+                      </option>
+                    )}
+                    {availableModels.map((m) => (
+                      <option key={m} value={m} className="text-slate-900">
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            ) : (
+              <span className="text-xs text-emerald-200/90 hidden sm:inline">
+                | 使用 OpenAI 官方账号内置模型选择器
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -1168,7 +1316,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
               onClick={handleRestartClick}
               disabled={restarting}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-100 transition-colors"
-              title="切换密钥或装完新技能后重启 Codex 立即生效"
+              title="切换账号/中转或装完新技能后重启 Codex 立即生效"
             >
               <RotateCw
                 className={`w-3.5 h-3.5 ${restarting ? "animate-spin" : ""}`}
@@ -1191,13 +1339,18 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         </div>
       )}
 
-      {/* Main Responsive 12-Col Cockpit (7:5 ratio, fills BOTH 1040px & 1920px cleanly!) */}
+      {/* Main Responsive 12-Col Cockpit (7:5 ratio) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {isReady ? (
           <>
-            {/* Returning User Left (7 cols): Hero Quota + Compact Collapsible Config */}
+            {/* Returning User Left (7 cols): Hero Mode-Aware Quota/Official Card + Collapsible Config */}
             <div className="lg:col-span-7 space-y-4">
               <QuotaDashboardCard
+                activeMode={activeMode}
+                providerName={providerName}
+                officialEmailMasked={officialEmailMasked}
+                officialPlanLabel={officialPlanLabel}
+                catalogReady={catalogReady}
                 apiKey={displayedKey}
                 models={displayedModels}
                 usage={displayedUsage}
@@ -1205,6 +1358,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                 error={displayedError}
                 portalUrl={portalUrl}
                 onRefresh={() => onRefreshUsage(activeBaseUrl, activeKey)}
+                onCaptureOfficial={() => onCaptureOfficial()}
                 onGoSetup={() => setExpandEditor(true)}
                 onOpenSupport={onOpenSupport}
               />
@@ -1220,10 +1374,10 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                     <Settings2 className="w-4 h-4 text-slate-500 shrink-0" />
                     <div className="min-w-0">
                       <span className="text-xs font-bold text-slate-900">
-                        修改密钥 / 接口与重装 Codex
+                        编辑当前中转密钥 / 接口或重装 Codex
                       </span>
                       <span className="ml-2 text-[11px] font-mono text-slate-400">
-                        {activeProfileName} ({maskKey(activeKey)})
+                        {activeProfile?.label || providerName}
                       </span>
                     </div>
                   </div>
@@ -1241,20 +1395,25 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
               </div>
             </div>
 
-            {/* Returning User Right (5 cols): Key Vault + Quick Skills */}
+            {/* Returning User Right (5 cols): 3-Way Account Switcher + Quick Skills */}
             <div className="lg:col-span-5 space-y-4">
-              {renderKeyVault()}
+              {renderAccountSwitcher()}
               {renderQuickSkills()}
             </div>
           </>
         ) : (
           <>
-            {/* New User Left (7 cols): Ultra-simple 3-step setup */}
+            {/* New User Left (7 cols): Ultra-simple setup */}
             <div className="lg:col-span-7">{renderConfigEditor()}</div>
 
-            {/* New User Right (5 cols): Live Quota Mirror + Key Vault */}
+            {/* New User Right (5 cols): Live Quota Mirror + 3-Way Switcher */}
             <div className="lg:col-span-5 space-y-4">
               <QuotaDashboardCard
+                activeMode={activeMode}
+                providerName={providerName}
+                officialEmailMasked={officialEmailMasked}
+                officialPlanLabel={officialPlanLabel}
+                catalogReady={catalogReady}
                 apiKey={displayedKey}
                 models={displayedModels}
                 usage={displayedUsage}
@@ -1262,14 +1421,33 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                 error={displayedError}
                 portalUrl={portalUrl}
                 onRefresh={() => runVerify(baseUrl, apiKey, false)}
+                onCaptureOfficial={() => onCaptureOfficial()}
                 onGoSetup={() => {}}
                 onOpenSupport={onOpenSupport}
               />
-              {renderKeyVault()}
+              {renderAccountSwitcher()}
             </div>
           </>
         )}
       </div>
+
+      {/* 3-Way Add Account / Relay Modal */}
+      <AddAccountModal
+        open={addModalOpen}
+        initialKind={addModalInitialKind}
+        officialAuthPresent={officialAuthPresent}
+        officialEmailMasked={officialEmailMasked}
+        officialPlanLabel={officialPlanLabel}
+        onClose={() => setAddModalOpen(false)}
+        onCaptureOfficial={onCaptureOfficial}
+        onSaveRelay={(params) =>
+          onSaveRelayAccount({
+            ...params,
+            autoRestart: autoRestartOnSwitch,
+          })
+        }
+        onOpenSupport={onOpenSupport}
+      />
     </div>
   );
 };

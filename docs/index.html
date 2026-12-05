@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>诺维 AI · Nuviora Hub — 2 分钟配通 Codex，美元余额一眼直看</title>
-  <meta name="description" content="诺维 AI (Nuviora Hub)：零命令行安装官方 Codex 桌面端，免登录直查美元余额、多密钥秒切，内置 9 款严选实战技能与腾讯 SkillHub 25 万+ 开放技能库。" />
+  <title>诺维 AI · Nuviora Hub — 2 分钟配通 Codex，账号中转一键秒切</title>
+  <meta name="description" content="诺维 AI (Nuviora Hub)：零命令行安装官方 Codex 桌面端，支持官方会员号、诺维算力与第三方中转三栖一键切换，自动解锁完整模型下拉列表，免登录直查美元余额，内置 9 款严选实战技能与腾讯 SkillHub 25 万+ 开放技能库。" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <style>
     :root {
@@ -113,14 +113,16 @@
     }
     .btn-outline:hover { background: #f1f5f9; border-color: #94a3b8; }
 
-    /* Ultra-clean 2-line Meta Strip (Replaces 3 stacked cluttered rows!) */
-    .meta-strip { font-size: 12.5px; color: var(--muted); line-height: 1.9; }
-    .meta-strip a { color: #334155; font-weight: 600; transition: color .15s; }
+    /* Ultra-clean 2-line Meta Strip (Zero orphan wrap at any viewport width!) */
+    .meta-strip { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
+    .meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; line-height: 1.6; }
+    .meta-strip a { color: #334155; font-weight: 600; transition: color .15s; white-space: nowrap; }
     .meta-strip a:hover { color: var(--primary); text-decoration: underline; }
-    .meta-sep { margin: 0 6px; color: #cbd5e1; }
+    .meta-sep { color: #cbd5e1; user-select: none; }
     .mirror-btn {
-      border: none; background: #eff6ff; color: var(--primary); font-weight: 700;
-      font-size: 12px; padding: 2px 9px; border-radius: 6px; cursor: pointer;
+      border: 1px solid #bfdbfe; background: #eff6ff; color: var(--primary); font-weight: 700;
+      font-size: 12px; padding: 2px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+      transition: background .15s;
     }
     .mirror-btn:hover { background: #dbeafe; }
 
@@ -331,16 +333,16 @@
           <!-- Layer 1: Compact Status Pill -->
           <div class="pill">
             <span class="pill-dot"></span>
-            <span id="version-pill">v1.2.0 正式版 · Win & Mac 免费开源 · 仅 2 MB</span>
+            <span id="version-pill">v1.3.0 正式版 · Win & Mac 免费开源 · 仅 2 MB</span>
           </div>
 
           <!-- Layer 2: Crisp 2-Line Title (Zero orphan chars!) + Short Subtitle -->
           <h1>
             2 分钟配通 Codex<br />
-            <span class="grad">美元余额一眼直看</span>
+            <span class="grad">账号中转一键秒切</span>
           </h1>
           <p class="hero-desc">
-            零命令行安装官方桌面端，免登录直查美元余额、多 Key 秒切，内置 9 款诺维严选与 25 万+ 开放技能。
+            官方会员号、诺维算力与第三方中转三栖切换，自动解锁 Codex 完整模型下拉列表，免登录直查美元余额，内置 9 款严选与 25 万+ 技能。
           </p>
 
           <!-- Layer 3: Clean Single-Row CTA -->
@@ -351,26 +353,28 @@
             <a class="btn-outline" href="#contact">领体验 Key</a>
           </div>
 
-          <!-- Layer 4: Clean 2-Line Meta Info -->
+          <!-- Layer 4: Clean 2-Line Meta Info (Guaranteed Zero Orphan Wrap!) -->
           <div class="meta-strip">
-            <div>
-              其他版本：
+            <div class="meta-line">
+              <span>其他版本：</span>
               <a id="link-mac-arm" href="#">Mac (Apple 芯片)</a>
               <span class="meta-sep">·</span>
               <a id="link-mac-x64" href="#">Mac (Intel)</a>
               <span class="meta-sep">·</span>
               <a id="link-win" href="#">Win (.exe)</a>
-              <span class="meta-sep">｜</span>
-              线路：<button type="button" id="mirror-cycle-btn" class="mirror-btn">国内加速 1 ▾</button>
             </div>
-            <div>
-              首次打开遇系统安全提示？<a href="#faq-safe" style="color:var(--primary);margin-left:4px;">3 秒放行说明 →</a>
+            <div class="meta-line">
+              <span>下载线路：</span>
+              <button type="button" id="mirror-cycle-btn" class="mirror-btn">国内加速 1 ▾</button>
+              <span class="meta-sep">｜</span>
+              <span>首次遇安全提示？</span>
+              <a href="#faq-safe" style="color:var(--primary);">3 秒放行说明 →</a>
             </div>
           </div>
         </div>
 
-        <!-- Clean Sidebar-less App Preview (Matches v1.2.0 Desktop 1:1!) -->
-        <div class="app-frame" aria-label="诺维 AI v1.2.0 桌面端预览">
+        <!-- Clean Sidebar-less App Preview (Matches v1.3.0 Desktop 1:1!) -->
+        <div class="app-frame" aria-label="诺维 AI v1.3.0 桌面端预览">
           <div class="app-chrome">
             <div class="dots"><span></span><span></span><span></span></div>
             <div style="font-size:12px;font-weight:800;color:#334155;">诺维 AI · Nuviora Hub</div>
@@ -405,9 +409,13 @@
               </div>
             </div>
 
-            <div class="p-foot">
-              <span>🔑 <strong>主力钱包密钥</strong> <span style="font-family:monospace;color:#94a3b8;">sk-8a...3f</span> · 多 Key 秒切</span>
-              <span>🧩 已装 <strong>9 款严选技能</strong></span>
+            <div class="p-foot" style="flex-wrap:wrap;gap:8px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="padding:2px 8px;border-radius:6px;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;">● 官方 Pro Lite</span>
+                <span style="padding:2px 8px;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:700;border:1px solid #93c5fd;">● 诺维算力 · 使用中</span>
+                <span style="padding:2px 8px;border-radius:6px;background:#f5f3ff;color:#6d28d9;font-size:11px;font-weight:700;">● 第三方中转</span>
+              </div>
+              <span style="font-size:11.5px;color:#059669;font-weight:700;">✓ 完整模型下拉已解锁</span>
             </div>
           </div>
 
@@ -448,8 +456,12 @@
     <div class="stats-band">
       <div class="container stats-grid">
         <div>
-          <div class="stat-num">19 个全系模型</div>
-          <div class="stat-label">自动发现解锁 · 原生生图与联网</div>
+          <div class="stat-num">三栖一键秒切</div>
+          <div class="stat-label">官方会员 · 诺维算力 · 第三方中转</div>
+        </div>
+        <div>
+          <div class="stat-num">完整模型下拉</div>
+          <div class="stat-label">自动生成 Codex 目录 · 告别无法选模型</div>
         </div>
         <div>
           <div class="stat-num">实时 USD 查额</div>
@@ -458,10 +470,6 @@
         <div>
           <div class="stat-num">9 严选 + 25 万+</div>
           <div class="stat-label">内置实战技能 + 腾讯 SkillHub 广场</div>
-        </div>
-        <div>
-          <div class="stat-num">1 对 1 协助</div>
-          <div class="stat-label">专属顾问对接 · 零命令行上手</div>
         </div>
       </div>
     </div>
@@ -491,8 +499,8 @@
           <div class="card">
             <div>
               <div class="badge-num">03</div>
-              <h3>保存配置 / 一键启动分离</h3>
-              <p>自由选择「仅保存配置」或「保存并立即启动外部 Codex」，支持多密钥凭证夹一键切换，无损保留原有 MCP 扩展。</p>
+              <h3>三栖秒切 + 完整模型下拉</h3>
+              <p>本地安全快照保护你的 ChatGPT 官方会员号，支持与诺维算力、任意第三方中转站一键互切；自动生成 Codex 模型目录，彻底告别「自定义 中」无法选模型。</p>
             </div>
           </div>
           <div class="card">
@@ -582,9 +590,13 @@
             <summary>没有网页账号密码，只拿到了一个 sk- 密钥，能看到余额吗？</summary>
             <p>完全可以！在 Nuviora Hub 粘贴密钥后，软件会自动在本地实时拉取当前密钥的美元余额（自动区分「体验限额」与「钱包总余额」）与今日消耗，完全不需要去网页登录。</p>
           </details>
+          <details open>
+            <summary>我本来就有 ChatGPT 官方会员，可以和中转站一起切换用吗？</summary>
+            <p>完全可以！v1.3.0 内置「三栖通行证切换台」：切换前会自动把你的官方登录态安全快照到本地隔离仓，支持多个官方账号、诺维算力与任意第三方中转站一键互切并自动重启 Codex，互不覆盖、绝不丢失官方会员登录态。</p>
+          </details>
           <details>
-            <summary>为什么界面显示美元（USD）而不是人民币？</summary>
-            <p>主流 AI 模型均按官方美元标准计费，软件严格按服务端真实 USD 口径呈现，不做误导性汇率估算。1 美元额度通常可满足数十次日常高质量问答或文案创作。</p>
+            <summary>为什么以前接中转站后 Codex 底部只显示「自定义 中」选不了模型？</summary>
+            <p>因为新版 Codex 桌面端读取本地专用模型目录格式，直接填中转 URL 无法解析。Nuviora Hub v1.3.0 会自动合成兼容新版 Codex 的本地模型目录并写入配置，重启后即可在 Codex 内自由下拉切换全部模型。</p>
           </details>
           <details>
             <summary>国内网络下如果第 1 步微软商店装不上，怎么办？</summary>
@@ -624,7 +636,7 @@
   <script>
     (function () {
       const DEFAULT_MANIFEST = {
-        version: "1.2.0",
+        version: "1.3.0",
         release_page: "https://github.com/tangchengjiao/nuviora-hub/releases/latest",
         mirrors: [
           { id: "cn1", label: "国内加速 1", prefix: "https://ghfast.top/" },
@@ -632,9 +644,9 @@
           { id: "gh", label: "GitHub 原链", prefix: "" }
         ],
         assets: {
-          win: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.2.0/Nuviora-Hub_1.2.0_x64-setup.exe" },
-          mac_arm: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.2.0/Nuviora-Hub_1.2.0_aarch64.dmg" },
-          mac_x64: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.2.0/Nuviora-Hub_1.2.0_x64.dmg" }
+          win: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.3.0/Nuviora-Hub_1.3.0_x64-setup.exe" },
+          mac_arm: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.3.0/Nuviora-Hub_1.3.0_aarch64.dmg" },
+          mac_x64: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.3.0/Nuviora-Hub_1.3.0_x64.dmg" }
         }
       };
 
@@ -701,9 +713,15 @@
       }
 
       function renderDownloads() {
-        const ver = "v" + String(manifest.version || "1.2.0").replace(/^v/, "");
+        const ver = "v" + String(manifest.version || "1.3.0").replace(/^v/, "");
         versionPill.textContent = `${ver} 正式版 · Win & Mac 免费开源 · 仅 2 MB`;
-        mirrorBtn.textContent = `${getActiveMirror().label.replace(/（推荐）/, "")} ▾`;
+        const shortMirror = getActiveMirror()
+          .label.replace(/（推荐）/, "")
+          .replace(/线路\s*/, " ")
+          .replace(/官方原链/, "原链")
+          .replace(/\s+/g, " ")
+          .trim();
+        mirrorBtn.textContent = `${shortMirror} ▾`;
 
         const winUrl = wrapUrl(manifest.assets && manifest.assets.win && manifest.assets.win.url);
         const armUrl = wrapUrl(manifest.assets && manifest.assets.mac_arm && manifest.assets.mac_arm.url);
