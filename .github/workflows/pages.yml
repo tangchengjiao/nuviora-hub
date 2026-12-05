@@ -66,9 +66,9 @@ jobs:
                       "published_at": datetime.date.today().isoformat(),
                       "release_page": rel.get("html_url", f"https://github.com/{repo}/releases/tag/{tag}"),
                       "mirrors": [
-                          {"id": "cn1", "label": "国内加速线路 1（推荐）", "prefix": "https://ghfast.top/"},
-                          {"id": "cn2", "label": "国内加速线路 2", "prefix": "https://gh-proxy.com/"},
-                          {"id": "gh", "label": "GitHub 官方原链", "prefix": ""}
+                          {"id": "cn1", "label": "国内加速 1", "prefix": "https://ghfast.top/"},
+                          {"id": "cn2", "label": "国内加速 2", "prefix": "https://gh-proxy.com/"},
+                          {"id": "gh", "label": "GitHub 原链", "prefix": ""}
                       ],
                       "assets": assets
                   }
