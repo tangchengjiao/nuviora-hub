@@ -1,11 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type {
   ApplyResult,
   CodexDetectResult,
   ExistingConfig,
   InstallProgressEvent,
+  KeyProfile,
+  LocalInstallerCandidate,
   SkillCatalogResponse,
+  SkillHubInstallResult,
+  SkillHubSearchResponse,
   SystemInfo,
   ToolboxUpdateInfo,
   VerifyResult,
@@ -15,19 +20,19 @@ export const isTauriEnv = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 const MOCK_SKILLS: SkillCatalogResponse = {
-  source: "预览演示数据",
+  source: "演示模式",
   updated_at: "2026-12-05",
   skills: [
     {
       id: "ecommerce-product-studio",
       name: "电商棚拍主图与带货编导",
       category: "电商出图",
-      badge: "热门必装",
+      badge: "电商卖家必装",
       summary:
         "随手拍产品图一键生成 4 套商业棚拍主图方案、原生出图与 3 条 30 秒带货口播脚本。",
       prompt_example:
         "用 ecommerce-product-studio 技能，帮我为这款产品生成 4 张棚拍场景主图并写 3 条带货口播稿",
-      author: "阿诺精选 · 开源免费",
+      author: "诺维严选 · 开源免费",
       file_path: "catalog/skills/ecommerce-product-studio/SKILL.md",
       installed: true,
     },
@@ -40,9 +45,9 @@ const MOCK_SKILLS: SkillCatalogResponse = {
         "拖入爆款数据或对标文案，一键输出爆款规律提炼、小红书图文、抖音分镜脚本与封面提示词。",
       prompt_example:
         "用 viral-content-repurposer 技能，结合我的业务拆解这份对标文案并生成小红书和抖音成品稿",
-      author: "阿诺精选 · 开源免费",
+      author: "诺维严选 · 开源免费",
       file_path: "catalog/skills/viral-content-repurposer/SKILL.md",
-      installed: false,
+      installed: true,
     },
     {
       id: "social-account-doctor",
@@ -53,7 +58,7 @@ const MOCK_SKILLS: SkillCatalogResponse = {
         "快速拆解同行高转化账号的人设定位、前 3 秒留人钩子与评论区承接逻辑，输出可落地的仿写框架。",
       prompt_example:
         "用 social-account-doctor 技能，帮我体检这个同行账号的爆款结构，并给出 3 个适合我的选题方向",
-      author: "阿诺精选 · 开源免费",
+      author: "诺维严选 · 开源免费",
       file_path: "catalog/skills/social-account-doctor/SKILL.md",
       installed: false,
     },
@@ -61,12 +66,12 @@ const MOCK_SKILLS: SkillCatalogResponse = {
       id: "daily-office-copilot",
       name: "会议纪要与周报方案提炼助手",
       category: "效率办公",
-      badge: "职场通用",
+      badge: "老板/职场通用",
       summary:
         "把杂乱的语音转写、聊天记录、PDF 或表格资料，一键整理成结构化会议纪要、行动项清单与汇报周报。",
       prompt_example:
         "用 daily-office-copilot 技能，帮我把这份零散会议记录整理成标准会议纪要和负责人待办表",
-      author: "阿诺精选 · 开源免费",
+      author: "诺维严选 · 开源免费",
       file_path: "catalog/skills/daily-office-copilot/SKILL.md",
       installed: false,
     },
@@ -77,10 +82,11 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   if (!isTauriEnv()) {
     return {
       os: "windows",
-      app_version: "1.0.0",
+      app_version: "1.1.0",
       config_path: "C:\\Users\\Demo\\.codex\\config.toml",
       skills_dir: "C:\\Users\\Demo\\.codex\\skills",
       default_base_url: "https://api.nuviora.pro/v1",
+      pages_url: "https://tangchengjiao.github.io/nuviora-hub",
     };
   }
   return invoke<SystemInfo>("get_system_info");
@@ -89,9 +95,9 @@ export async function getSystemInfo(): Promise<SystemInfo> {
 export async function detectCodexApp(): Promise<CodexDetectResult> {
   if (!isTauriEnv()) {
     return {
-      installed: false,
-      app_name: null,
-      version: null,
+      installed: true,
+      app_name: "OpenAI.Codex",
+      version: "1.2026.1205",
       winget_available: true,
     };
   }
@@ -102,37 +108,47 @@ export async function installCodexApp(
   isUpgrade = false
 ): Promise<CodexDetectResult> {
   if (!isTauriEnv()) {
-    await new Promise((r) => setTimeout(r, 1200));
+    await new Promise((r) => setTimeout(r, 900));
     return {
       installed: true,
-      app_name: "OpenAI.ChatGPT",
-      version: "1.2026.1201",
+      app_name: "OpenAI.Codex",
+      version: "1.2026.1205",
       winget_available: true,
     };
   }
-  return invoke<CodexDetectResult>("install_codex_app", {
-    isUpgrade,
-  });
+  return invoke<CodexDetectResult>("install_codex_app", { isUpgrade });
 }
 
-export async function pickAndInstallLocalPackage(): Promise<CodexDetectResult> {
+export async function scanLocalInstallers(): Promise<LocalInstallerCandidate[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<LocalInstallerCandidate[]>("scan_local_installers");
+}
+
+export async function pickLocalPackageFile(): Promise<string | null> {
+  if (!isTauriEnv()) return null;
+  return invoke<string | null>("pick_local_package_file");
+}
+
+export async function installLocalPackagePath(
+  filePath: string
+): Promise<CodexDetectResult> {
   if (!isTauriEnv()) {
     return {
       installed: true,
       app_name: "OpenAI.Codex",
-      version: "1.2026.1201",
+      version: "1.2026.1205",
       winget_available: true,
     };
   }
-  return invoke<CodexDetectResult>("pick_and_install_local_package");
+  return invoke<CodexDetectResult>("install_local_package_path", { filePath });
 }
 
 export async function readExistingConfig(): Promise<ExistingConfig> {
   if (!isTauriEnv()) {
     return {
-      exists: false,
+      exists: true,
       base_url: "https://api.nuviora.pro/v1",
-      api_key: "",
+      api_key: "sk-demo-unrestricted-wallet-key",
       model: "gpt-6.1-sol",
       enable_features: true,
     };
@@ -145,7 +161,8 @@ export async function verifyApiKey(
   apiKey: string
 ): Promise<VerifyResult> {
   if (!isTauriEnv()) {
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 400));
+    const isLimited = apiKey.includes("limit");
     return {
       ok: apiKey.startsWith("sk-"),
       models: [
@@ -156,15 +173,39 @@ export async function verifyApiKey(
         "gpt-6-astra",
         "codex-auto-review",
       ],
-      balance_text: "$14.20",
-      usage_summary: "已消耗 $0.80",
-      error: apiKey.startsWith("sk-") ? null : "演示模式请输入 sk- 开头密钥",
+      usage: apiKey.startsWith("sk-")
+        ? isLimited
+          ? {
+              mode: "quota_limited",
+              status: "active",
+              plan_name: "限额密钥",
+              unit: "USD",
+              limit: 1,
+              used: 0.18,
+              remaining: 0.82,
+              balance: null,
+              today: { actual_cost: 0.18, requests: 6, total_tokens: 18400 },
+              total: { actual_cost: 0.18, requests: 6, total_tokens: 18400 },
+              synced_at: "12:30:00",
+            }
+          : {
+              mode: "unrestricted",
+              status: "active",
+              plan_name: "钱包余额",
+              unit: "USD",
+              limit: null,
+              used: null,
+              remaining: 20,
+              balance: 20,
+              today: { actual_cost: 0.32, requests: 14, total_tokens: 48200 },
+              total: { actual_cost: 5.8, requests: 210, total_tokens: 682000 },
+              synced_at: "12:30:00",
+            }
+        : null,
+      error: apiKey.startsWith("sk-") ? null : "请输入有效的 sk- 开头密钥",
     };
   }
-  return invoke<VerifyResult>("verify_api_key", {
-    baseUrl,
-    apiKey,
-  });
+  return invoke<VerifyResult>("verify_api_key", { baseUrl, apiKey });
 }
 
 export async function applyAndLaunch(params: {
@@ -173,14 +214,15 @@ export async function applyAndLaunch(params: {
   model: string;
   enableFeatures: boolean;
   shouldLaunch: boolean;
+  shouldRestart?: boolean;
 }): Promise<ApplyResult> {
   if (!isTauriEnv()) {
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 350));
     return {
       ok: true,
       config_path: "~/.codex/config.toml",
       launched: true,
-      message: "配置已写入并已自动为你启动桌面端！",
+      message: "配置已无损写入，并已为你启动 AI 桌面端！",
     };
   }
   return invoke<ApplyResult>("apply_and_launch", params);
@@ -191,10 +233,53 @@ export async function launchCodexApp(): Promise<boolean> {
   return invoke<boolean>("launch_codex_app");
 }
 
-export async function fetchSkillCatalog(): Promise<SkillCatalogResponse> {
+export async function restartCodexApp(): Promise<boolean> {
+  if (!isTauriEnv()) return true;
+  return invoke<boolean>("restart_codex_app");
+}
+
+export async function listKeyProfiles(): Promise<KeyProfile[]> {
   if (!isTauriEnv()) {
-    return MOCK_SKILLS;
+    return [
+      {
+        id: "p1",
+        label: "主力钱包密钥",
+        base_url: "https://api.nuviora.pro/v1",
+        api_key: "sk-demo-unrestricted-wallet-key",
+        model: "gpt-6.1-sol",
+        updated_at: "2026-12-05 12:20",
+      },
+      {
+        id: "p2",
+        label: "体验测试密钥",
+        base_url: "https://api.nuviora.pro/v1",
+        api_key: "sk-demo-limited-trial-key",
+        model: "gpt-6.1-sol",
+        updated_at: "2026-12-05 12:15",
+      },
+    ];
   }
+  return invoke<KeyProfile[]>("list_key_profiles");
+}
+
+export async function saveKeyProfile(params: {
+  id?: string | null;
+  label: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}): Promise<KeyProfile[]> {
+  if (!isTauriEnv()) return listKeyProfiles();
+  return invoke<KeyProfile[]>("save_key_profile", params);
+}
+
+export async function deleteKeyProfile(id: string): Promise<KeyProfile[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<KeyProfile[]>("delete_key_profile", { id });
+}
+
+export async function fetchSkillCatalog(): Promise<SkillCatalogResponse> {
+  if (!isTauriEnv()) return MOCK_SKILLS;
   return invoke<SkillCatalogResponse>("fetch_skill_catalog");
 }
 
@@ -202,16 +287,48 @@ export async function installSkill(
   skillId: string,
   filePath: string
 ): Promise<string> {
-  if (!isTauriEnv()) {
-    await new Promise((r) => setTimeout(r, 400));
-    return `~/.codex/skills/${skillId}/SKILL.md`;
-  }
+  if (!isTauriEnv()) return `~/.codex/skills/${skillId}/SKILL.md`;
   return invoke<string>("install_skill", { skillId, filePath });
 }
 
 export async function uninstallSkill(skillId: string): Promise<void> {
   if (!isTauriEnv()) return;
   return invoke<void>("uninstall_skill", { skillId });
+}
+
+export async function searchSkillHub(params: {
+  keyword?: string;
+  category?: string;
+  page?: number;
+}): Promise<SkillHubSearchResponse> {
+  if (!isTauriEnv()) {
+    return {
+      ok: true,
+      total: 253728,
+      items: [],
+      error: null,
+    };
+  }
+  return invoke<SkillHubSearchResponse>("search_skillhub", params);
+}
+
+export async function installSkillHubSkill(
+  slug: string,
+  forceConfirm = false
+): Promise<SkillHubInstallResult> {
+  if (!isTauriEnv()) {
+    return {
+      status: "installed",
+      message: "已通过安全扫描并安装成功",
+      warnings: [],
+      script_files: [],
+      installed_path: `~/.codex/skills/${slug}`,
+    };
+  }
+  return invoke<SkillHubInstallResult>("install_skillhub_skill", {
+    slug,
+    forceConfirm,
+  });
 }
 
 export async function openSkillsFolder(): Promise<void> {
@@ -231,9 +348,9 @@ export async function checkToolboxUpdate(): Promise<ToolboxUpdateInfo> {
   if (!isTauriEnv()) {
     return {
       has_update: false,
-      current_version: "1.0.0",
-      latest_version: "1.0.0",
-      release_url: "https://github.com/tangchengjiao/anuo-ai-toolbox/releases",
+      current_version: "1.1.0",
+      latest_version: "1.1.0",
+      release_url: "https://tangchengjiao.github.io/nuviora-hub/",
     };
   }
   return invoke<ToolboxUpdateInfo>("check_toolbox_update");
@@ -242,8 +359,17 @@ export async function checkToolboxUpdate(): Promise<ToolboxUpdateInfo> {
 export async function listenInstallProgress(
   cb: (event: InstallProgressEvent) => void
 ): Promise<UnlistenFn> {
-  if (!isTauriEnv()) {
-    return () => {};
-  }
+  if (!isTauriEnv()) return () => {};
   return listen<InstallProgressEvent>("install-progress", (e) => cb(e.payload));
+}
+
+export async function listenFileDrop(
+  cb: (paths: string[]) => void
+): Promise<UnlistenFn> {
+  if (!isTauriEnv()) return () => {};
+  return getCurrentWebview().onDragDropEvent((event) => {
+    if (event.payload.type === "drop" && event.payload.paths.length > 0) {
+      cb(event.payload.paths);
+    }
+  });
 }

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>阿诺 AI 工具箱 — 极简 AI 桌面端配置与 Skill 技能管理器</title>
-  <meta name="description" content="阿诺 AI 工具箱：零命令行、3 步极简上手 AI 桌面端，支持一键安装最新版、密钥自动验真与精选开源 Skill 技能库热更新。" />
+  <title>诺维 AI · Nuviora Hub — 极简 AI 桌面端配置、实时额度看板与 Skill 技能平台</title>
+  <meta name="description" content="诺维 AI (Nuviora Hub)：零命令行 2 分钟配通 AI 桌面端，无需账号密码即可实时查看美元余额与多密钥切换，内置诺维严选与腾讯 SkillHub 25 万+ 开放技能库。" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <style>
     :root {
@@ -14,401 +14,656 @@
       --muted: #64748b;
       --border: #e2e8f0;
       --primary: #2563eb;
-      --primary-hover: #1d4ed8;
       --indigo: #4f46e5;
       --emerald: #059669;
-      --emerald-bg: #ecfdf5;
-      --radius: 18px;
-      --shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+      --shadow-lg: 0 24px 60px -20px rgba(15, 23, 42, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
       font-family: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background:
-        radial-gradient(900px 420px at 50% -80px, rgba(37, 99, 235, 0.10), transparent 70%),
-        var(--bg);
       color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(1000px 460px at 78% -40px, rgba(37, 99, 235, 0.11), transparent 65%),
+        radial-gradient(800px 400px at 12% 0%, rgba(79, 70, 229, 0.08), transparent 65%),
+        radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px;
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
     }
     a { color: inherit; text-decoration: none; }
-    .container { max-width: 1020px; margin: 0 auto; padding: 0 20px; }
+    button { font-family: inherit; }
 
-    /* Navbar */
+    .container { max-width: 1280px; margin: 0 auto; padding: 0 32px; }
+    @media (max-width: 768px) { .container { padding: 0 18px; } }
+
+    /* Sticky Top Navbar */
     header {
       position: sticky; top: 0; z-index: 40;
-      background: rgba(248, 250, 252, 0.86);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(226, 232, 240, 0.85);
     }
     .nav-inner {
-      height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 20px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
-    .brand img { width: 32px; height: 32px; border-radius: 8px; }
-    .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13px; font-weight: 500; color: var(--muted); }
-    .nav-links a:hover { color: var(--text); }
-    .nav-cta {
-      padding: 7px 14px; border-radius: 10px; background: var(--text); color: #fff !important;
-      font-size: 12px; font-weight: 600; transition: opacity .15s;
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22); }
+    .brand-title { font-weight: 800; font-size: 16px; letter-spacing: -0.02em; line-height: 1.15; }
+    .brand-sub { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: 0.02em; }
+    .nav-links { display: flex; align-items: center; gap: 26px; font-size: 13.5px; font-weight: 600; color: #475569; }
+    .nav-links a:hover { color: var(--primary); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .btn-ghost {
+      padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
+      background: #fff; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer;
+      transition: all .15s;
     }
-    .nav-cta:hover { opacity: .88; }
+    .btn-ghost:hover { border-color: #94a3b8; background: #f8fafc; }
+    .btn-nav-primary {
+      padding: 8px 16px; border-radius: 10px; background: var(--text); color: #fff;
+      font-size: 12.5px; font-weight: 700; transition: opacity .15s;
+    }
+    .btn-nav-primary:hover { opacity: .88; }
 
-    /* Hero */
-    .hero { padding: 64px 0 44px; text-align: center; }
+    /* Split Wide Hero (5:7) */
+    .hero { padding: 54px 0 46px; }
+    .hero-grid {
+      display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 44px; align-items: center;
+    }
+    @media (max-width: 1024px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 32px; }
+    }
     .pill {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 5px 14px; border-radius: 999px;
+      padding: 6px 14px; border-radius: 999px;
       background: #fff; border: 1px solid var(--border);
-      font-size: 12px; font-weight: 600; color: var(--primary);
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-      margin-bottom: 20px;
+      font-size: 12px; font-weight: 700; color: var(--primary);
+      box-shadow: var(--shadow-sm); margin-bottom: 18px;
     }
-    .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
+    .pill-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); }
     h1 {
-      font-size: clamp(32px, 5vw, 48px);
-      line-height: 1.18; font-weight: 800; letter-spacing: -0.025em;
-      max-width: 760px; margin: 0 auto 16px;
+      font-size: clamp(32px, 3.6vw, 46px);
+      line-height: 1.18; font-weight: 800; letter-spacing: -0.03em;
+      margin-bottom: 16px;
     }
-    .gradient-text {
+    .grad {
       background: linear-gradient(135deg, var(--primary), var(--indigo));
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    .hero-sub {
-      font-size: 16px; color: var(--muted); max-width: 620px; margin: 0 auto 30px;
+    .hero-desc {
+      font-size: 15px; color: var(--muted); margin-bottom: 24px; max-width: 520px;
     }
 
-    /* Download Box */
-    .dl-panel {
-      display: inline-flex; flex-direction: column; align-items: center; gap: 14px;
-      width: 100%; max-width: 660px;
-    }
-    .dl-primary-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; }
+    /* Download Controls */
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     .btn-primary {
-      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-      padding: 14px 28px; border-radius: 14px; border: none; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 24px; border-radius: 13px; border: none; cursor: pointer;
       background: linear-gradient(135deg, var(--primary), var(--indigo));
-      color: #fff; font-size: 15px; font-weight: 700;
-      box-shadow: 0 12px 24px -8px rgba(37, 99, 235, 0.45);
+      color: #fff; font-size: 14.5px; font-weight: 700;
+      box-shadow: 0 12px 26px -8px rgba(37, 99, 235, 0.48);
       transition: transform .15s, box-shadow .15s;
     }
-    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 16px 28px -8px rgba(37, 99, 235, 0.52); }
-    .btn-secondary {
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 16px 30px -8px rgba(37, 99, 235, 0.56); }
+    .btn-outline {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 14px 20px; border-radius: 14px;
-      background: #fff; border: 1px solid var(--border);
-      color: var(--text); font-size: 14px; font-weight: 600;
-      transition: background .15s, border-color .15s;
+      padding: 13px 20px; border-radius: 13px;
+      background: #fff; border: 1px solid #cbd5e1; color: var(--text);
+      font-size: 14px; font-weight: 700; cursor: pointer; transition: all .15s;
     }
-    .btn-secondary:hover { background: #f1f5f9; border-color: #cbd5e1; }
+    .btn-outline:hover { background: #f1f5f9; border-color: #94a3b8; }
 
-    .mirror-bar {
-      display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+    .mirror-row {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
       font-size: 12px; color: var(--muted);
     }
-    .mirror-toggle {
-      display: inline-flex; background: #e2e8f0; padding: 3px; border-radius: 999px; gap: 2px;
+    .mirror-pills {
+      display: inline-flex; background: #e2e8f0; padding: 3px; border-radius: 999px; gap: 2px; flex-wrap: wrap;
     }
-    .mirror-toggle button {
-      border: none; background: transparent; padding: 4px 12px; border-radius: 999px;
-      font-size: 11px; font-weight: 600; color: #475569; cursor: pointer; transition: all .15s;
+    .mirror-pills button {
+      border: none; background: transparent; padding: 4px 11px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; color: #475569; cursor: pointer; transition: all .15s;
     }
-    .mirror-toggle button.active {
-      background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    .mirror-pills button.active { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+    .platform-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px;
     }
-    .all-platforms {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 16px;
-      font-size: 12px; color: var(--muted);
+    @media (max-width: 640px) { .platform-strip { grid-template-columns: 1fr; } }
+    .plat-btn {
+      display: flex; flex-direction: column; padding: 9px 11px; border-radius: 11px;
+      background: #fff; border: 1px solid var(--border); transition: all .15s;
     }
-    .all-platforms a { color: var(--primary); font-weight: 500; }
-    .all-platforms a:hover { text-decoration: underline; }
-    .safe-tip {
-      font-size: 12px; color: #475569;
-      background: #fff; border: 1px solid var(--border); border-radius: 10px;
-      padding: 8px 14px; max-width: 600px;
+    .plat-btn:hover { border-color: var(--primary); background: #eff6ff; }
+    .plat-btn.recommended { border-color: #93c5fd; background: #eff6ff; }
+    .plat-name { font-size: 12px; font-weight: 700; color: var(--text); }
+    .plat-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+    .safe-note {
+      font-size: 11.5px; color: #475569; background: rgba(255,255,255,0.85);
+      border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
     }
 
-    /* Interactive App Preview Window */
-    .preview-wrap {
-      margin: 40px auto 0; max-width: 760px;
-      background: #fff; border: 1px solid var(--border); border-radius: 20px;
-      box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.16);
-      overflow: hidden; text-align: left;
+    /* Interactive High-Fidelity Desktop App Preview */
+    .app-frame {
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 20px;
+      box-shadow: var(--shadow-lg); overflow: hidden;
     }
-    .preview-chrome {
-      padding: 12px 16px; background: #f8fafc; border-bottom: 1px solid var(--border);
+    .app-chrome {
+      height: 40px; padding: 0 16px; background: #f8fafc; border-bottom: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between;
     }
     .dots { display: flex; gap: 7px; }
-    .dots span { width: 10px; height: 10px; border-radius: 50%; background: #cbd5e1; }
-    .dots span:nth-child(1) { background: #fca5a5; }
-    .dots span:nth-child(2) { background: #fcd34d; }
-    .dots span:nth-child(3) { background: #6ee7b7; }
-    .preview-body { padding: 20px; display: grid; gap: 12px; background: #f8fafc; }
-    .mock-card {
-      background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    .dots span { width: 10px; height: 10px; border-radius: 50%; }
+    .dots span:nth-child(1) { background: #f87171; }
+    .dots span:nth-child(2) { background: #fbbf24; }
+    .dots span:nth-child(3) { background: #34d399; }
+    .app-shell { display: grid; grid-template-columns: 162px 1fr; min-height: 412px; background: #f8fafc; }
+    @media (max-width: 640px) { .app-shell { grid-template-columns: 1fr; } .app-side { display: none; } }
+    .app-side {
+      background: #fff; border-right: 1px solid var(--border); padding: 14px 10px;
+      display: flex; flex-direction: column; justify-content: space-between;
     }
-    .mock-card.green { background: #ecfdf5; border-color: #a7f3d0; }
-    .mock-card.dark { background: linear-gradient(135deg, #0f172a, #1e1b4b); border-color: transparent; color: #fff; }
-    .mock-step {
-      width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff;
-      font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    .side-brand { display: flex; align-items: center; gap: 8px; padding: 2px 6px 12px; border-bottom: 1px solid #f1f5f9; }
+    .side-brand img { width: 24px; height: 24px; border-radius: 6px; }
+    .side-nav { margin-top: 10px; display: grid; gap: 4px; }
+    .side-item {
+      border: none; background: transparent; text-align: left; padding: 8px 10px; border-radius: 9px;
+      font-size: 12px; font-weight: 700; color: #475569; cursor: pointer; transition: all .15s;
     }
-    .mock-left { display: flex; align-items: center; gap: 12px; }
-    .mock-title { font-size: 14px; font-weight: 700; }
-    .mock-desc { font-size: 12px; color: var(--muted); }
-    .mock-card.dark .mock-desc { color: #cbd5e1; }
-    .mock-badge {
-      padding: 5px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; white-space: nowrap;
+    .side-item.active { background: #eff6ff; color: var(--primary); }
+    .side-item:hover:not(.active) { background: #f1f5f9; }
+    .side-ad {
+      padding: 10px; border-radius: 10px;
+      background: linear-gradient(135deg, #0f172a, #1e1b4b); color: #fff; font-size: 11px;
     }
-    .mock-badge.ok { background: #d1fae5; color: #065f46; }
-    .mock-badge.btn { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; }
+    .app-main { padding: 16px; display: grid; gap: 12px; align-content: start; }
+    .mock-banner {
+      border-radius: 13px; background: linear-gradient(135deg, #0f172a, #1e3a8a, #312e81);
+      color: #fff; padding: 13px 15px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .mock-quota {
+      background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 15px;
+    }
+    .mock-usd { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .mock-3grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+    .mock-tile { background: #f8fafc; border: 1px solid #f1f5f9; border-radius: 10px; padding: 8px 10px; }
+    .mock-2grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mock-mini { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; }
 
-    /* Sections */
-    section.block { padding: 56px 0; }
-    .sec-head { text-align: center; margin-bottom: 32px; }
-    .sec-head h2 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
-    .sec-head p { font-size: 14px; color: var(--muted); }
+    /* Trust Stats Strip */
+    .stats-band {
+      background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      padding: 24px 0;
+    }
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; text-align: center;
+    }
+    @media (max-width: 768px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat-num { font-size: 24px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
+    .stat-label { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+    /* Content Sections */
+    section.sec { padding: 64px 0; }
+    section.sec.alt { background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
+    .sec-head h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.025em; }
+    .sec-head p { font-size: 14px; color: var(--muted); max-width: 540px; }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+    @media (max-width: 1024px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .grid-4 { grid-template-columns: 1fr; } }
+
     .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 22px; box-shadow: var(--shadow);
+      background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 22px;
+      box-shadow: var(--shadow-sm); display: flex; flex-direction: column; justify-content: space-between;
+      transition: border-color .15s, transform .15s;
     }
-    .step-num {
-      width: 34px; height: 34px; border-radius: 10px; background: #eff6ff; color: var(--primary);
-      font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; justify-content: center;
+    .card:hover { border-color: #93c5fd; transform: translateY(-2px); }
+    .badge-num {
+      width: 36px; height: 36px; border-radius: 10px; background: #eff6ff; color: var(--primary);
+      font-weight: 800; font-size: 14px; display: inline-flex; align-items: center; justify-content: center;
       margin-bottom: 14px;
     }
-    .card h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+    .card h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
     .card p { font-size: 13px; color: var(--muted); }
 
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-    .skill-tag {
-      display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 6px;
+    .skill-pill {
+      display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px;
       background: #eef2ff; color: var(--indigo); margin-bottom: 10px;
     }
     .skill-prompt {
-      margin-top: 12px; padding: 10px 12px; border-radius: 10px;
-      background: #f8fafc; border: 1px solid var(--border);
-      font-size: 12px; color: #475569;
+      margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #f8fafc;
+      border: 1px solid var(--border); font-size: 12px; color: #475569;
     }
 
-    /* FAQ */
-    .faq-list { max-width: 780px; margin: 0 auto; display: grid; gap: 12px; }
+    /* Contact & Advisor Conversion Card */
+    .contact-card {
+      border-radius: 24px; background: linear-gradient(135deg, #0f172a 0%, #172554 55%, #1e1b4b 100%);
+      color: #fff; padding: 36px; box-shadow: var(--shadow-lg);
+      display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 36px; align-items: center;
+    }
+    @media (max-width: 960px) { .contact-card { grid-template-columns: 1fr; padding: 24px; } }
+    .contact-steps { display: grid; gap: 12px; margin: 20px 0 24px; }
+    .c-step { display: flex; align-items: flex-start; gap: 12px; font-size: 13.5px; color: #cbd5e1; }
+    .c-step span {
+      width: 24px; height: 24px; border-radius: 50%; background: rgba(59, 130, 246, 0.25);
+      border: 1px solid rgba(147, 197, 253, 0.4); color: #93c5fd; font-weight: 800; font-size: 12px;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .advisor-box {
+      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px; padding: 22px; backdrop-filter: blur(8px);
+    }
+    .scene-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .scene-tabs button {
+      border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06);
+      color: #e2e8f0; padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .scene-tabs button.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .id-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .id-btn {
+      border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.09); color: #fff;
+      border-radius: 12px; padding: 12px; text-align: left; cursor: pointer; transition: background .15s;
+    }
+    .id-btn:hover { background: rgba(255,255,255,0.16); }
+    .remark-bar {
+      display: flex; align-items: center; gap: 8px; background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 11px; padding: 10px 12px;
+    }
+    .remark-text { flex: 1; font-size: 12px; color: #e0f2fe; }
+    .btn-copy-sm {
+      border: none; background: #38bdf8; color: #0f172a; font-weight: 800; font-size: 12px;
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; flex-shrink: 0;
+    }
+
+    /* 2-Column FAQ */
+    .faq-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    @media (max-width: 820px) { .faq-grid { grid-template-columns: 1fr; } }
     details {
       background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px;
     }
-    summary { font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    summary { font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     summary::after { content: "+"; font-size: 18px; color: var(--muted); font-weight: 400; }
     details[open] summary::after { content: "−"; }
     details p { margin-top: 10px; font-size: 13px; color: var(--muted); }
 
-    /* Footer */
     footer {
-      border-top: 1px solid var(--border); background: #fff; padding: 32px 0; margin-top: 28px;
-      text-align: center; font-size: 12px; color: var(--muted);
+      background: #fff; border-top: 1px solid var(--border); padding: 34px 0; text-align: center;
+      font-size: 12px; color: var(--muted);
     }
-    .disclaimer { max-width: 760px; margin: 10px auto 0; line-height: 1.7; color: #94a3b8; font-size: 11.5px; }
+    .disclaimer { max-width: 920px; margin: 10px auto 0; color: #94a3b8; font-size: 11.5px; line-height: 1.75; }
 
-    @media (max-width: 640px) {
-      .nav-links a:not(.nav-cta) { display: none; }
-      .hero { padding: 40px 0 28px; }
-      .mock-card { flex-direction: column; align-items: flex-start; }
+    /* Toast & WeChat In-App Guide Overlay */
+    #toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; box-shadow: 0 12px 30px rgba(0,0,0,0.22);
+      display: none; z-index: 100;
     }
+    #wx-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); color: #fff; z-index: 120;
+      display: none; align-items: flex-start; justify-content: flex-end; padding: 24px;
+    }
+    .wx-card {
+      background: #1e293b; border: 1px solid rgba(255,255,255,0.2); border-radius: 16px;
+      padding: 20px; max-width: 320px; text-align: left;
+    }
+    @media (max-width: 920px) { .nav-links { display: none; } }
   </style>
 </head>
 <body>
   <header>
     <div class="container nav-inner">
       <a class="brand" href="#">
-        <img src="./favicon.svg" alt="阿诺 AI 工具箱" />
-        <span>阿诺 AI 工具箱</span>
+        <img src="./favicon.svg" alt="诺维 AI · Nuviora Hub" />
+        <div>
+          <div class="brand-title">诺维 AI</div>
+          <div class="brand-sub">NUVIORA HUB</div>
+        </div>
       </a>
       <nav class="nav-links">
-        <a href="#steps">3 步上手</a>
-        <a href="#skills">免费 Skill 库</a>
+        <a href="#features">核心能力</a>
+        <a href="#skills">技能生态</a>
+        <a href="#contact">领体验密钥</a>
         <a href="#faq">常见问题</a>
-        <a href="https://api.nuviora.pro" target="_blank" rel="noopener">余额控制台</a>
-        <a class="nav-cta" href="https://github.com/tangchengjiao/anuo-ai-toolbox" target="_blank" rel="noopener">GitHub 开源</a>
       </nav>
+      <div class="nav-actions">
+        <a class="btn-ghost" href="#contact">专属顾问</a>
+        <a class="btn-nav-primary" href="https://github.com/tangchengjiao/nuviora-hub" target="_blank" rel="noopener">GitHub 开源</a>
+      </div>
     </div>
   </header>
 
   <main>
+    <!-- Wide 1280px Split Hero -->
     <section class="hero">
-      <div class="container">
-        <div class="pill">
-          <span class="pill-dot"></span>
-          <span id="version-pill">v1.0.0 · Windows & macOS 双端通用 · MIT 开源免费</span>
-        </div>
-        <h1>
-          零命令行，2 分钟配通<br />
-          <span class="gradient-text">你的 AI 桌面工作台</span>
-        </h1>
-        <p class="hero-sub">
-          专为新手与效率创作者打造的极简配置助手：原地一键安装最新官方桌面端、粘贴密钥自动验真并检测额度、内置精选实用开源 Skill 一键装入。
-        </p>
+      <div class="container hero-grid">
+        <div>
+          <div class="pill">
+            <span class="pill-dot"></span>
+            <span id="version-pill">v1.1.0 正式发布 · Windows & macOS 通用 · 仅约 2 MB</span>
+          </div>
+          <h1>
+            零命令行配通 AI 工作台<br />
+            <span class="grad">实时掌握每一分美元额度</span>
+          </h1>
+          <p class="hero-desc">
+            面向创作者、电商卖家与效率团队打造的企业级桌面助手：原地装好官方 AI 桌面端、无需账号密码直接看实时美元余额、多密钥一键切换，内置诺维严选与腾讯 SkillHub 25 万+ 免费技能库。
+          </p>
 
-        <div class="dl-panel">
-          <div class="dl-primary-row">
-            <a id="primary-dl-btn" class="btn-primary" href="https://github.com/tangchengjiao/anuo-ai-toolbox/releases/latest" target="_blank" rel="noopener">
-              <span id="primary-dl-text">立即免费下载 阿诺 AI 工具箱</span>
+          <div class="cta-row">
+            <a id="primary-dl-btn" class="btn-primary" href="https://github.com/tangchengjiao/nuviora-hub/releases/latest">
+              <span id="primary-dl-text">立即免费下载 Windows 版 (v1.1.0)</span>
             </a>
-            <a class="btn-secondary" href="https://github.com/tangchengjiao/anuo-ai-toolbox/releases" target="_blank" rel="noopener">
-              查看全部版本
-            </a>
+            <a class="btn-outline" href="#contact">领体验密钥 / 联系顾问</a>
           </div>
 
-          <div class="mirror-bar">
+          <div class="mirror-row">
             <span>下载线路：</span>
-            <div class="mirror-toggle" role="group" aria-label="下载线路切换">
-              <button type="button" id="btn-mirror-cn" class="active">国内加速直连（推荐）</button>
-              <button type="button" id="btn-mirror-gh">GitHub 原链</button>
+            <div class="mirror-pills" id="mirror-pills" role="group" aria-label="下载加速线路">
+              <button type="button" data-mirror="cn1" class="active">国内加速 1（推荐）</button>
+              <button type="button" data-mirror="cn2">国内加速 2</button>
+              <button type="button" data-mirror="gh">GitHub 原链</button>
             </div>
           </div>
 
-          <div class="all-platforms" id="platform-links">
-            <span>其他系统下载：</span>
-            <a id="link-win" href="https://github.com/tangchengjiao/anuo-ai-toolbox/releases/latest" target="_blank" rel="noopener">Windows 安装版 (.exe)</a>
-            <a id="link-mac-arm" href="https://github.com/tangchengjiao/anuo-ai-toolbox/releases/latest" target="_blank" rel="noopener">macOS Apple 芯片 (.dmg)</a>
-            <a id="link-mac-x64" href="https://github.com/tangchengjiao/anuo-ai-toolbox/releases/latest" target="_blank" rel="noopener">macOS Intel 芯片 (.dmg)</a>
+          <div class="platform-strip">
+            <a id="link-win" class="plat-btn" href="#">
+              <span class="plat-name">Windows 10 / 11</span>
+              <span class="plat-sub">64 位安装版 (.exe)</span>
+            </a>
+            <a id="link-mac-arm" class="plat-btn" href="#">
+              <span class="plat-name">macOS Apple 芯片</span>
+              <span class="plat-sub">M1 / M2 / M3 / M4 (.dmg)</span>
+            </a>
+            <a id="link-mac-x64" class="plat-btn" href="#">
+              <span class="plat-name">macOS Intel 芯片</span>
+              <span class="plat-sub">老款 Intel Mac (.dmg)</span>
+            </a>
           </div>
 
-          <div class="safe-tip">
-            💡 <strong>首次打开小贴士</strong>：开源工具未购买商业签名，若 Windows 弹出蓝色安全提示，点「更多信息 → 仍要运行」即可；Mac 首次打开请右键图标选「打开」。
+          <div class="safe-note">
+            💡 <strong>首次运行小贴士</strong>：开源工具未购昂贵商业签名。Windows 遇蓝框点「更多信息 → 仍要运行」；macOS 15+ 遇安全提示请到「系统设置 → 隐私与安全性 → 仍要打开」。
           </div>
         </div>
 
-        <!-- Visual App Preview -->
-        <div class="preview-wrap" aria-label="软件界面预览">
-          <div class="preview-chrome">
+        <!-- Right Column: High-Fidelity Interactive Nuviora Hub Preview -->
+        <div class="app-frame" aria-label="诺维 AI Nuviora Hub 界面交互预览">
+          <div class="app-chrome">
             <div class="dots"><span></span><span></span><span></span></div>
-            <div style="font-size:12px;font-weight:600;color:#475569;">阿诺 AI 工具箱 · 快速上手</div>
-            <div style="font-size:11px;color:#94a3b8;">仅约 5 MB</div>
+            <div style="font-size:12px;font-weight:700;color:#475569;">诺维 AI · Nuviora Hub v1.1.0</div>
+            <div style="font-size:11px;color:#94a3b8;">可点击左侧切换预览</div>
           </div>
-          <div class="preview-body">
-            <div class="mock-card green">
-              <div class="mock-left">
-                <span class="mock-step" style="background:#059669;">✓</span>
-                <div>
-                  <div class="mock-title" style="color:#064e3b;">第 1 步：原地一键自动安装最新版桌面端</div>
-                  <div class="mock-desc" style="color:#047857;">Windows 自动调用系统官方商店源直装，全程零跳转、永远最新</div>
+          <div class="app-shell">
+            <div class="app-side">
+              <div>
+                <div class="side-brand">
+                  <img src="./favicon.svg" alt="" />
+                  <div>
+                    <div style="font-size:12px;font-weight:800;">诺维 AI</div>
+                    <div style="font-size:9.5px;color:#94a3b8;">Nuviora Hub</div>
+                  </div>
+                </div>
+                <div class="side-nav">
+                  <button type="button" class="side-item active" data-preview="dash">📊 总览工作台</button>
+                  <button type="button" class="side-item" data-preview="skills">🧩 精选技能库</button>
                 </div>
               </div>
-              <span class="mock-badge ok">自动就绪</span>
+              <div class="side-ad">
+                <div style="font-weight:700;">领体验 Key / 续费</div>
+                <div style="color:#cbd5e1;font-size:10px;margin-top:3px;">专属顾问 1 对 1 协助</div>
+              </div>
             </div>
 
-            <div class="mock-card">
-              <div class="mock-left">
-                <span class="mock-step">2</span>
+            <!-- Preview Pane 1: Dashboard -->
+            <div class="app-main" id="preview-dash">
+              <div class="mock-banner">
                 <div>
-                  <div class="mock-title">第 2 步：粘贴专属 API 密钥（自动验真 + 额度检测）</div>
-                  <div class="mock-desc">默认预置低延迟节点，亦可在高级设置中自由切换任意兼容接口</div>
+                  <div style="font-size:13px;font-weight:700;">● AI 桌面端已就绪 <span style="font-size:10px;opacity:.75;margin-left:4px;">gpt-6.1-sol</span></div>
+                  <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">支持对话、原生生图与实时联网</div>
+                </div>
+                <div style="background:#3b82f6;padding:6px 12px;border-radius:9px;font-size:11.5px;font-weight:700;white-space:nowrap;">立即打开桌面端</div>
+              </div>
+
+              <div class="mock-quota">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <span style="font-size:11px;font-weight:700;color:#4338ca;background:#eef2ff;padding:2px 8px;border-radius:999px;">● 钱包余额 · 不限单钥上限</span>
+                  <span style="font-size:10.5px;color:#94a3b8;">实时免登录直查</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:baseline;">
+                  <div>
+                    <div style="font-size:11px;color:#64748b;">账户钱包可用余额（美元计价）</div>
+                    <div class="mock-usd">$20.00 <span style="font-size:11px;font-weight:600;color:#64748b;">USD</span></div>
+                  </div>
+                  <span style="font-size:11px;font-weight:700;color:#059669;background:#ecfdf5;padding:4px 9px;border-radius:8px;">余额充足 · 随用随扣</span>
+                </div>
+                <div class="mock-3grid">
+                  <div class="mock-tile">
+                    <div style="font-size:10px;color:#64748b;">今日消耗</div>
+                    <div style="font-size:13px;font-weight:800;margin-top:2px;">$0.32</div>
+                  </div>
+                  <div class="mock-tile">
+                    <div style="font-size:10px;color:#64748b;">累计消耗</div>
+                    <div style="font-size:13px;font-weight:800;margin-top:2px;">$5.80</div>
+                  </div>
+                  <div class="mock-tile">
+                    <div style="font-size:10px;color:#64748b;">已解锁模型</div>
+                    <div style="font-size:13px;font-weight:800;color:#2563eb;margin-top:2px;">19 个全系</div>
+                  </div>
                 </div>
               </div>
-              <span class="mock-badge ok" style="background:#eef2ff;color:#4338ca;">已解锁全系模型</span>
+
+              <div class="mock-2grid">
+                <div class="mock-mini">
+                  <div style="font-size:11.5px;font-weight:800;margin-bottom:6px;">🔑 我的密钥凭证夹</div>
+                  <div style="font-size:11px;background:#eff6ff;padding:5px 8px;border-radius:7px;color:#1d4ed8;font-weight:600;margin-bottom:4px;">主力钱包密钥 · 使用中</div>
+                  <div style="font-size:11px;background:#f8fafc;padding:5px 8px;border-radius:7px;color:#475569;">体验测试密钥 · 一键切换</div>
+                </div>
+                <div class="mock-mini">
+                  <div style="font-size:11.5px;font-weight:800;margin-bottom:6px;">✨ 已装快捷技能</div>
+                  <div style="font-size:11px;color:#334155;margin-bottom:4px;">• 电商棚拍主图与带货编导</div>
+                  <div style="font-size:11px;color:#334155;">• 自媒体爆款拆解与一鱼多吃</div>
+                </div>
+              </div>
             </div>
 
-            <div class="mock-card dark">
-              <div class="mock-left">
-                <span class="mock-step" style="background:#3b82f6;">3</span>
-                <div>
-                  <div class="mock-title">第 3 步：一键写入配置并自动启动桌面端</div>
-                  <div class="mock-desc">自动备份旧配置，2 秒完成写入并直接拉起软件开用</div>
+            <!-- Preview Pane 2: Skill Market -->
+            <div class="app-main" id="preview-skills" style="display:none;">
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span style="padding:5px 12px;border-radius:8px;background:#0f172a;color:#fff;font-size:11.5px;font-weight:700;">⭐ 诺维严选</span>
+                <span style="padding:5px 12px;border-radius:8px;background:#eff6ff;color:#1d4ed8;font-size:11.5px;font-weight:700;">🌐 SkillHub 广场 (25 万+)</span>
+              </div>
+              <div class="mock-2grid">
+                <div class="mock-mini">
+                  <div style="font-size:10.5px;color:#4f46e5;font-weight:700;">电商出图 · 必装</div>
+                  <div style="font-size:12.5px;font-weight:800;margin:4px 0;">电商棚拍主图与带货编导</div>
+                  <div style="font-size:11px;color:#64748b;">随手拍产品图一键出 4 套商业主图与 3 条口播稿</div>
+                </div>
+                <div class="mock-mini">
+                  <div style="font-size:10.5px;color:#4f46e5;font-weight:700;">自媒体运营 · 必装</div>
+                  <div style="font-size:12.5px;font-weight:800;margin:4px 0;">自媒体爆款拆解一鱼多吃</div>
+                  <div style="font-size:11px;color:#64748b;">一键拆出小红书图文、抖音分镜与高点击封面</div>
+                </div>
+                <div class="mock-mini">
+                  <div style="font-size:10.5px;color:#059669;font-weight:700;">SkillHub 社区认证</div>
+                  <div style="font-size:12.5px;font-weight:800;margin:4px 0;">多引擎实时联网检索</div>
+                  <div style="font-size:11px;color:#64748b;">内置 Zip Slip 防护与恶意脚本静态安全扫描</div>
+                </div>
+                <div class="mock-mini">
+                  <div style="font-size:10.5px;color:#059669;font-weight:700;">效率办公 · 通用</div>
+                  <div style="font-size:12.5px;font-weight:800;margin:4px 0;">会议纪要与周报提炼助手</div>
+                  <div style="font-size:11px;color:#64748b;">零散聊天记录与语音转写秒变标准汇报周报</div>
                 </div>
               </div>
-              <span class="mock-badge btn">一键配置并启动 →</span>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="steps" class="block">
+    <!-- 4-Column Trust Metrics -->
+    <div class="stats-band">
+      <div class="container stats-grid">
+        <div>
+          <div class="stat-num">19 个全系模型</div>
+          <div class="stat-label">自动发现解锁 · 原生生图与联网</div>
+        </div>
+        <div>
+          <div class="stat-num">实时 USD 查额</div>
+          <div class="stat-label">无需账密 · 自动区分限额与钱包余额</div>
+        </div>
+        <div>
+          <div class="stat-num">25 万+ 技能</div>
+          <div class="stat-label">诺维严选 + 腾讯 SkillHub 开放广场</div>
+        </div>
+        <div>
+          <div class="stat-num">1 对 1 协助</div>
+          <div class="stat-label">专属顾问支持 · 无命令行零门槛</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Core Capabilities (4 Columns) -->
+    <section id="features" class="sec">
       <div class="container">
         <div class="sec-head">
-          <h2>为什么大家都在用阿诺 AI 工具箱？</h2>
-          <p>把原本繁琐的命令行、环境变量、配置文件和技能目录，浓缩成 3 次点击</p>
+          <div>
+            <h2>专为零基础与效率团队重塑的 4 大体验</h2>
+            <p>告别黑框命令行、告别盲猜余额、告别老旧脚本弹窗</p>
+          </div>
         </div>
-        <div class="grid-3">
+        <div class="grid-4">
           <div class="card">
-            <div class="step-num">01</div>
-            <h3>原地自动安装，始终最新版</h3>
-            <p>不再需要四处找旧安装包或反复跳转网盘页面。Windows 端直接调用系统官方商店通道原地下载安装并支持一键检查更新。</p>
+            <div>
+              <div class="badge-num">01</div>
+              <h3>官方正版安装 + 离线包拖拽</h3>
+              <p>Windows 优先直连微软官方商店自动安装；遇地区或网络限制时，支持一键扫描「下载」文件夹或直接把离线包拖进窗口即装。</p>
+            </div>
           </div>
           <div class="card">
-            <div class="step-num">02</div>
-            <h3>贴密钥自动验真，拒绝瞎猜报错</h3>
-            <p>粘贴密钥后自动探测节点连通性、实时拉取全部可用模型列表与额度状态，高级配置支持自由填写任意兼容接口地址。</p>
+            <div>
+              <div class="badge-num">02</div>
+              <h3>本地免登录实时美元看板</h3>
+              <p>贴入密钥自动识别「单钥限额」与「钱包余额」双模式，可视化展示今日消耗、累计请求与低额预警，无需跳转网页控制台。</p>
+            </div>
           </div>
           <div class="card">
-            <div class="step-num">03</div>
-            <h3>内置精选 Skill 技能库，云端热更新</h3>
-            <p>电商出图、爆款拆解、对标体检、办公纪要等高频实用技能一键写入本地目录，无需重启工具即可持续同步最新免费技能。</p>
+            <div>
+              <div class="badge-num">03</div>
+              <h3>多密钥凭证夹一键切换</h3>
+              <p>体验密钥、主力钱包密钥、团队备用密钥统一本地加密保存，点一下即可先验真再无损写入配置（绝不覆盖你原有的 MCP）。</p>
+            </div>
+          </div>
+          <div class="card">
+            <div>
+              <div class="badge-num">04</div>
+              <h3>严选 + SkillHub 25 万+ 生态</h3>
+              <p>默认内置高转化电商/自媒体/办公技能包，同步直连腾讯 SkillHub 开放社区搜索海量中文技能，安装前自动完成安全扫描。</p>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="skills" class="block" style="padding-top:16px;">
+    <!-- Curated Skills Grid -->
+    <section id="skills" class="sec alt">
       <div class="container">
         <div class="sec-head">
-          <h2>内置精选免费开源 Skill 技能库</h2>
-          <p>打开工具箱切换到「Skill 技能库」，点一下即可自动装入你的本地桌面端</p>
+          <div>
+            <h2>内置「诺维严选」免费实战技能包</h2>
+            <p>打开 Nuviora Hub 切换到技能库点一下「一键安装」，重启 AI 桌面端即刻生效</p>
+          </div>
         </div>
-        <div class="grid-2" id="skills-grid">
-          <div class="card">
-            <span class="skill-tag">电商出图 · 热门必装</span>
-            <h3>电商棚拍主图与带货编导</h3>
-            <p>随手拍产品图一键生成 4 套商业棚拍主图方案、原生出图与 3 条 30 秒带货口播脚本。</p>
-            <div class="skill-prompt">示例：用 ecommerce-product-studio 技能，帮我为这款产品生成 4 张棚拍场景主图并写 3 条带货口播稿</div>
+        <div class="grid-4" id="skills-grid"></div>
+      </div>
+    </section>
+
+    <!-- High-Converting Contact & Advisor Support Section -->
+    <section id="contact" class="sec">
+      <div class="container">
+        <div class="contact-card">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#7dd3fc;letter-spacing:.06em;margin-bottom:8px;">NUVIORA ADVISOR SERVICE</div>
+            <h2 style="font-size:28px;font-weight:800;line-height:1.25;">3 步开启你的 AI 工作台<br />需要体验密钥或协助？随时找顾问</h2>
+            <div class="contact-steps">
+              <div class="c-step"><span>1</span><div>点击上方免费下载并安装 <strong>诺维 AI · Nuviora Hub</strong>（仅约 2 MB）</div></div>
+              <div class="c-step"><span>2</span><div>添加右侧专属顾问，按场景备注一键领取<strong>体验密钥</strong>或<strong>国内离线安装包</strong></div></div>
+              <div class="c-step"><span>3</span><div>打开软件粘贴密钥即可本地直看实时余额，一键拉起全系模型与免费技能</div></div>
+            </div>
+            <a href="https://api.nuviora.pro" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#93c5fd;font-weight:600;">
+              已有网页账号？前往官方余额控制台 (api.nuviora.pro) ↗
+            </a>
           </div>
-          <div class="card">
-            <span class="skill-tag">自媒体运营 · 起号利器</span>
-            <h3>自媒体爆款拆解与一鱼多吃</h3>
-            <p>拖入爆款数据或对标文案，一键输出爆款规律提炼、小红书图文、抖音分镜脚本与封面提示词。</p>
-            <div class="skill-prompt">示例：用 viral-content-repurposer 技能，结合我的业务拆解这份对标文案并生成小红书和抖音成品稿</div>
-          </div>
-          <div class="card">
-            <span class="skill-tag">内容增长 · 实战推荐</span>
-            <h3>对标账号体检与仿写工作流</h3>
-            <p>快速拆解同行高转化账号的人设定位、前 3 秒留人钩子与互动承接逻辑，输出可落地仿写框架。</p>
-            <div class="skill-prompt">示例：用 social-account-doctor 技能，帮我体检这个同行账号的爆款结构并给出 3 个选题方向</div>
-          </div>
-          <div class="card">
-            <span class="skill-tag">效率办公 · 职场通用</span>
-            <h3>会议纪要与周报方案提炼助手</h3>
-            <p>把杂乱的语音转写、聊天记录、PDF 或表格资料，一键整理成结构化会议纪要、行动清单与周报。</p>
-            <div class="skill-prompt">示例：用 daily-office-copilot 技能，帮我把这份会议记录整理成标准纪要和负责人待办表</div>
+
+          <div class="advisor-box">
+            <div style="font-size:14px;font-weight:800;margin-bottom:10px;">添加专属顾问（两步一键复制，优先通过）</div>
+            <div class="scene-tabs" id="scene-tabs">
+              <button type="button" data-scene="trial" class="active">🎁 领体验密钥</button>
+              <button type="button" data-scene="recharge">💳 查额 / 续费</button>
+              <button type="button" data-scene="install">🛠️ 安装离线包</button>
+              <button type="button" data-scene="partner">🤝 代理分站</button>
+            </div>
+
+            <div class="id-row">
+              <button type="button" class="id-btn" id="copy-wx-btn">
+                <div style="font-size:11px;color:#6ee7b7;font-weight:700;">第 1 步 · 点击复制微信号</div>
+                <div style="font-size:16px;font-family:monospace;font-weight:800;margin-top:3px;">SK10209</div>
+              </button>
+              <button type="button" class="id-btn" id="copy-qq-btn">
+                <div style="font-size:11px;color:#93c5fd;font-weight:700;">或点击复制 QQ 号</div>
+                <div style="font-size:16px;font-family:monospace;font-weight:800;margin-top:3px;">2693763435</div>
+              </button>
+            </div>
+
+            <div style="font-size:11.5px;color:#cbd5e1;margin-bottom:6px;">
+              第 2 步 · 加好友时粘贴下方专属备注（备注清晰优先通过）：
+            </div>
+            <div class="remark-bar">
+              <div class="remark-text" id="remark-preview">【领体验Key】已装Nuviora Hub，申请体验密钥</div>
+              <button type="button" class="btn-copy-sm" id="copy-remark-btn">复制备注</button>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="faq" class="block" style="padding-top:16px;">
+    <!-- 2-Column FAQ -->
+    <section id="faq" class="sec alt">
       <div class="container">
         <div class="sec-head">
-          <h2>常见问题速查</h2>
-          <p>遇到任何安装或使用疑问，先看这 4 条 30 秒解决</p>
+          <div>
+            <h2>常见问题速查</h2>
+            <p>所有下载、安全提示、美元计价与技能安装疑问 30 秒搞懂</p>
+          </div>
         </div>
-        <div class="faq-list">
+        <div class="faq-grid">
           <details open>
-            <summary>Windows 首次运行弹出蓝色“已保护你的电脑”提示怎么办？</summary>
-            <p>这是 Windows 对未购买高额商业代码签名证书的开源软件的标准提醒。点击弹窗中的「更多信息」，再点「仍要运行」即可。本项目全部源码已在 GitHub 公开可查，安全透明。</p>
+            <summary>没有网页账号密码，只拿到了一个 sk- 密钥，能看到余额吗？</summary>
+            <p>完全可以！打开 Nuviora Hub 粘贴密钥后，软件会自动在本地实时拉取当前密钥的美元余额（自动区分「单钥限额」和「账户钱包总余额」）以及今日消耗，完全不需要去网页登录。</p>
+          </details>
+          <details open>
+            <summary>为什么界面显示的是美元（USD）而不是人民币？</summary>
+            <p>所有主流大模型均按官方美元标准计费，软件严格按服务端真实 USD 口径展示，不做误导性汇率估算。通常 1 美元额度可支持数十次日常深度对话或文案创作。</p>
           </details>
           <details>
-            <summary>如果精简版 Windows 没有微软商店或安装受限怎么办？</summary>
-            <p>工具箱第 1 步内置了「备用安装方式」，支持直接点击拉起微软商店，或者点击「导入本地安装包」选择你已下载好的 .Msix / .dmg 文件，工具依然会帮你自动完成安装。</p>
+            <summary>国内网络下如果第 1 步微软商店装不上，怎么办？</summary>
+            <p>如果是微软商店中国区区域限制，点击软件内提示的「打开系统地区设置」切换为香港/新加坡即可 3 秒解锁官方商店；也可以联系顾问领取国内高速离线包，下载后直接拖进 Nuviora Hub 窗口即可自动安装。</p>
           </details>
           <details>
-            <summary>我已经有自己的中转站 / 兼容 API 密钥，可以用这个工具吗？</summary>
-            <p>完全可以！阿诺 AI 工具箱是开放的通用配置工具。点击第 2 步下方的「高级配置」，可以自由修改为任意兼容 OpenAI Responses 协议的自定义接口地址（Base URL）和默认模型。</p>
+            <summary>Mac 用户怎么分辨自己该下 Apple 芯片还是 Intel 芯片版？</summary>
+            <p>点击屏幕左上角  图标 →「关于本机」：若芯片写着 Apple M1 / M2 / M3 / M4（2020 年底以后的新款 Mac 几乎都是），请下载 Apple 芯片版；若写着 Intel Core，请下载 Intel 芯片版。</p>
           </details>
           <details>
-            <summary>怎么查询余额？续费后需要重新配置吗？</summary>
-            <p>粘贴密钥时工具会自动探测连通性与可用额度，也可随时点击底部「余额控制台」查看详细账单。续费后原有密钥和本地配置均无需修改，直接继续使用即可。</p>
+            <summary>SkillHub 广场里的第三方技能安全吗？</summary>
+            <p>Nuviora Hub 在安装每个社区技能前，都会自动执行 Zip Slip 路径穿越拦截和静态代码安全扫描：直接阻断高危可执行文件与凭证窃取风险，包含普通脚本的技能会弹窗展示文件清单供你确认。</p>
+          </details>
+          <details>
+            <summary>以前装过内测旧版「阿诺 AI 工具箱」怎么升级？</summary>
+            <p>直接安装新版「诺维 AI · Nuviora Hub」后卸载旧版即可。你本地 ~/.codex/ 里的密钥配置和已安装技能 100% 通用无损保留。</p>
           </details>
         </div>
       </div>
@@ -417,30 +672,68 @@
 
   <footer>
     <div class="container">
-      <div style="font-weight:600;color:#475569;">阿诺 AI 工具箱 (Anuo AI Toolbox) · MIT 开源免费</div>
+      <div style="font-weight:700;color:#334155;">诺维 AI · Nuviora Hub (MIT 开源免费)</div>
       <p class="disclaimer">
-        免责声明：本工具为独立开发的第三方本地配置与开源技能扩展管理工具，与 OpenAI、Microsoft 及任何模型服务商均无官方关联。本站与 GitHub 仓库不托管、不修改、不二次分发任何第三方闭源商业软件安装包，所有桌面端安装引导均指向系统官方渠道，相关商标与软件著作权归其各自权利人所有。
+        合规与免责声明：本软件为独立开发的第三方本地配置、额度看板与开源技能管理工具，与 OpenAI、Microsoft 及任何模型厂商均无官方关联。本站与开源仓库不托管、不修改、不二次分发任何第三方闭源商业软件安装包，相关商标与著作权归其各自权利人所有。技能广场部分数据来源于腾讯 SkillHub 开放社区（skillhub.cn），版权归各原作者所有。
       </p>
     </div>
   </footer>
 
+  <div id="toast"></div>
+  <div id="wx-overlay" onclick="this.style.display='none'">
+    <div class="wx-card" onclick="event.stopPropagation()">
+      <div style="font-size:15px;font-weight:800;margin-bottom:8px;">↗ 请在系统浏览器中打开下载</div>
+      <p style="font-size:13px;color:#cbd5e1;line-height:1.6;">微信 / QQ 内置浏览器会拦截电脑安装包下载。请点击右上角 <strong>「···」</strong> → 选择 <strong>「在浏览器中打开」</strong>，即可高速下载！</p>
+      <button type="button" onclick="document.getElementById('wx-overlay').style.display='none'" style="margin-top:14px;width:100%;padding:8px;border:none;border-radius:10px;background:#3b82f6;color:#fff;font-weight:700;cursor:pointer;">我知道了</button>
+    </div>
+  </div>
+
   <script>
     (function () {
-      const REPO = "tangchengjiao/anuo-ai-toolbox";
-      const RELEASE_FALLBACK = `https://github.com/${REPO}/releases/latest`;
-      const CN_PROXY = "https://gh-proxy.com/";
+      const DEFAULT_MANIFEST = {
+        version: "1.1.0",
+        release_page: "https://github.com/tangchengjiao/nuviora-hub/releases/latest",
+        mirrors: [
+          { id: "cn1", label: "国内加速 1（推荐）", prefix: "https://ghfast.top/" },
+          { id: "cn2", label: "国内加速 2", prefix: "https://gh-proxy.com/" },
+          { id: "gh", label: "GitHub 原链", prefix: "" }
+        ],
+        assets: {
+          win: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.1.0/Nuviora-Hub_1.1.0_x64-setup.exe" },
+          mac_arm: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.1.0/Nuviora-Hub_1.1.0_aarch64.dmg" },
+          mac_x64: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.1.0/Nuviora-Hub_1.1.0_x64.dmg" }
+        }
+      };
 
+      const DEFAULT_SKILLS = [
+        { category: "电商出图", badge: "电商卖家必装", name: "电商棚拍主图与带货编导", summary: "随手拍产品图一键生成 4 套商业棚拍主图方案、原生出图与 3 条 30 秒带货口播脚本。", prompt_example: "用 ecommerce-product-studio 技能，帮我为这款产品生成 4 张棚拍场景主图并写 3 条带货口播稿" },
+        { category: "自媒体运营", badge: "起号利器", name: "自媒体爆款拆解与一鱼多吃", summary: "拖入爆款数据或对标文案，一键输出爆款规律提炼、小红书图文、抖音分镜脚本与封面提示词。", prompt_example: "用 viral-content-repurposer 技能，结合我的业务拆解这份对标文案并生成小红书和抖音成品稿" },
+        { category: "内容增长", badge: "实战推荐", name: "对标账号体检与仿写工作流", summary: "快速拆解同行高转化账号的人设定位、前 3 秒留人钩子与评论区承接逻辑，输出可落地仿写框架。", prompt_example: "用 social-account-doctor 技能，帮我体检这个同行账号的爆款结构并给出 3 个选题方向" },
+        { category: "效率办公", badge: "老板/职场通用", name: "会议纪要与周报方案提炼助手", summary: "把杂乱的语音转写、聊天记录、PDF 或表格资料，一键整理成结构化会议纪要、行动清单与周报。", prompt_example: "用 daily-office-copilot 技能，帮我把这份零散会议记录整理成标准会议纪要和负责人待办表" }
+      ];
+
+      let manifest = DEFAULT_MANIFEST;
+      let activeMirrorId = "cn1";
       const ua = navigator.userAgent || "";
       const isMac = /Macintosh|Mac OS X/i.test(ua);
-      const isArmMac = isMac && !/Intel/i.test(ua);
+      const isWeChatOrQQ = /MicroMessenger|QQ\//i.test(ua);
 
-      let useMirror = true;
-      let releaseAssets = {
-        win: null,
-        macArm: null,
-        macX64: null,
-        version: "v1.0.0",
-      };
+      function detectAppleSilicon() {
+        try {
+          const canvas = document.createElement("canvas");
+          const gl = canvas.getContext("webgl");
+          if (gl) {
+            const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+            if (dbg) {
+              const renderer = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "");
+              if (/Apple/i.test(renderer)) return true;
+              if (/Intel/i.test(renderer)) return false;
+            }
+          }
+        } catch (e) {}
+        return true; // Default modern Macs to Apple Silicon while showing both buttons clearly!
+      }
+      const isArmMac = isMac && detectAppleSilicon();
 
       const primaryBtn = document.getElementById("primary-dl-btn");
       const primaryText = document.getElementById("primary-dl-text");
@@ -448,88 +741,162 @@
       const linkWin = document.getElementById("link-win");
       const linkMacArm = document.getElementById("link-mac-arm");
       const linkMacX64 = document.getElementById("link-mac-x64");
-      const btnCn = document.getElementById("btn-mirror-cn");
-      const btnGh = document.getElementById("btn-mirror-gh");
 
-      function wrapUrl(raw) {
-        if (!raw) return RELEASE_FALLBACK;
-        return useMirror ? CN_PROXY + raw : raw;
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.style.display = "block";
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(() => { el.style.display = "none"; }, 2400);
       }
 
-      function renderLinks() {
-        linkWin.href = wrapUrl(releaseAssets.win);
-        linkMacArm.href = wrapUrl(releaseAssets.macArm);
-        linkMacX64.href = wrapUrl(releaseAssets.macX64);
+      function wrapUrl(raw) {
+        if (!raw) return manifest.release_page;
+        const m = (manifest.mirrors || []).find((x) => x.id === activeMirrorId);
+        const prefix = m ? m.prefix : "";
+        return prefix ? prefix + raw : raw;
+      }
+
+      function renderDownloads() {
+        const ver = "v" + String(manifest.version || "1.1.0").replace(/^v/, "");
+        versionPill.textContent = `${ver} 正式发布 · Windows & macOS 通用 · 仅约 2 MB`;
+        const winUrl = wrapUrl(manifest.assets && manifest.assets.win && manifest.assets.win.url);
+        const armUrl = wrapUrl(manifest.assets && manifest.assets.mac_arm && manifest.assets.mac_arm.url);
+        const x64Url = wrapUrl(manifest.assets && manifest.assets.mac_x64 && manifest.assets.mac_x64.url);
+
+        linkWin.href = winUrl;
+        linkMacArm.href = armUrl;
+        linkMacX64.href = x64Url;
+
+        linkWin.classList.toggle("recommended", !isMac);
+        linkMacArm.classList.toggle("recommended", isMac && isArmMac);
+        linkMacX64.classList.toggle("recommended", isMac && !isArmMac);
 
         if (isMac) {
-          primaryBtn.href = wrapUrl(isArmMac ? releaseAssets.macArm : releaseAssets.macX64);
-          primaryText.textContent = `免费下载 macOS 版 (${releaseAssets.version})`;
+          primaryBtn.href = isArmMac ? armUrl : x64Url;
+          primaryText.textContent = isArmMac
+            ? `立即免费下载 macOS (Apple 芯片) ${ver}`
+            : `立即免费下载 macOS (Intel 芯片) ${ver}`;
         } else {
-          primaryBtn.href = wrapUrl(releaseAssets.win);
-          primaryText.textContent = `免费下载 Windows 版 (${releaseAssets.version})`;
+          primaryBtn.href = winUrl;
+          primaryText.textContent = `立即免费下载 Windows 版 (${ver})`;
         }
       }
 
-      btnCn.addEventListener("click", () => {
-        useMirror = true;
-        btnCn.classList.add("active");
-        btnGh.classList.remove("active");
-        renderLinks();
+      // Intercept download clicks inside WeChat / QQ in-app browser
+      [primaryBtn, linkWin, linkMacArm, linkMacX64].forEach((el) => {
+        el.addEventListener("click", (e) => {
+          if (isWeChatOrQQ) {
+            e.preventDefault();
+            document.getElementById("wx-overlay").style.display = "flex";
+          }
+        });
       });
 
-      btnGh.addEventListener("click", () => {
-        useMirror = false;
-        btnGh.classList.add("active");
-        btnCn.classList.remove("active");
-        renderLinks();
+      document.getElementById("mirror-pills").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-mirror]");
+        if (!btn) return;
+        activeMirrorId = btn.dataset.mirror;
+        document.querySelectorAll("#mirror-pills button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderDownloads();
+        showToast("已切换下载线路：" + btn.textContent);
       });
 
-      renderLinks();
+      // Interactive hero desktop preview switcher
+      document.querySelectorAll(".side-item[data-preview]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".side-item").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const target = btn.dataset.preview;
+          document.getElementById("preview-dash").style.display = target === "dash" ? "grid" : "none";
+          document.getElementById("preview-skills").style.display = target === "skills" ? "grid" : "none";
+        });
+      });
 
-      // Dynamically resolve latest GitHub Release installers
-      fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+      // Safe DOM skill cards renderer (Zero innerHTML XSS risk!)
+      function renderSkills(list) {
+        const grid = document.getElementById("skills-grid");
+        grid.textContent = "";
+        list.forEach((s) => {
+          const card = document.createElement("div");
+          card.className = "card";
+          const top = document.createElement("div");
+
+          const pill = document.createElement("span");
+          pill.className = "skill-pill";
+          pill.textContent = `${s.category} · ${s.badge}`;
+
+          const h3 = document.createElement("h3");
+          h3.textContent = s.name;
+
+          const p = document.createElement("p");
+          p.textContent = s.summary;
+
+          top.append(pill, h3, p);
+
+          const pr = document.createElement("div");
+          pr.className = "skill-prompt";
+          pr.textContent = "示例：" + s.prompt_example;
+
+          card.append(top, pr);
+          grid.appendChild(card);
+        });
+      }
+
+      // Advisor 2-step split-copy logic
+      const osTag = isMac ? "Mac" : "Win";
+      const REMARKS = {
+        trial: `【领体验Key-${osTag}】已装Nuviora Hub，申请体验密钥`,
+        recharge: `【充值续费】咨询诺维AI算力套餐与余额充值`,
+        install: `【安装求助-${osTag}】官方源受限，领国内离线包`,
+        partner: `【代理分站】咨询团队批量额度与分站合作`
+      };
+      let currentRemark = REMARKS.trial;
+      const remarkEl = document.getElementById("remark-preview");
+      remarkEl.textContent = currentRemark;
+
+      document.getElementById("scene-tabs").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-scene]");
+        if (!btn) return;
+        document.querySelectorAll("#scene-tabs button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentRemark = REMARKS[btn.dataset.scene] || REMARKS.trial;
+        remarkEl.textContent = currentRemark;
+      });
+
+      function copyStr(str, okMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(str).then(() => showToast(okMsg)).catch(() => showToast("请手动复制：" + str));
+        } else {
+          showToast("请手动复制：" + str);
+        }
+      }
+
+      document.getElementById("copy-wx-btn").addEventListener("click", () => copyStr("SK10209", "已复制专属客服微信号：SK10209"));
+      document.getElementById("copy-qq-btn").addEventListener("click", () => copyStr("2693763435", "已复制专属客服 QQ 号：2693763435"));
+      document.getElementById("copy-remark-btn").addEventListener("click", () => copyStr(currentRemark, "已复制验证备注，添加好友时直接粘贴即可！"));
+
+      renderDownloads();
+      renderSkills(DEFAULT_SKILLS);
+
+      // Load static same-origin release-manifest.json (ZERO api.github.com calls!)
+      fetch("./release-manifest.json?t=" + Math.floor(Date.now() / 60000))
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (!data || !Array.isArray(data.assets)) return;
-          if (data.tag_name) {
-            releaseAssets.version = data.tag_name;
-            versionPill.textContent = `${data.tag_name} · Windows & macOS 双端通用 · MIT 开源免费`;
+          if (data && data.assets) {
+            manifest = data;
+            renderDownloads();
           }
-          for (const a of data.assets) {
-            const n = (a.name || "").toLowerCase();
-            if (n.endsWith("-setup.exe") || n.endsWith(".exe")) {
-              releaseAssets.win = a.browser_download_url;
-            } else if (n.endsWith(".msi") && !releaseAssets.win) {
-              releaseAssets.win = a.browser_download_url;
-            } else if (n.endsWith(".dmg") && (n.includes("aarch64") || n.includes("arm64"))) {
-              releaseAssets.macArm = a.browser_download_url;
-            } else if (n.endsWith(".dmg") && (n.includes("x64") || n.includes("x86_64"))) {
-              releaseAssets.macX64 = a.browser_download_url;
-            } else if (n.endsWith(".dmg") && !releaseAssets.macArm) {
-              releaseAssets.macArm = a.browser_download_url;
-            }
-          }
-          renderLinks();
         })
         .catch(() => {});
 
-      // Dynamically sync skills catalog if deployed alongside docs
       fetch("./catalog/skills.json")
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (!data || !Array.isArray(data.skills) || !data.skills.length) return;
-          const grid = document.getElementById("skills-grid");
-          grid.innerHTML = data.skills
-            .map(
-              (s) => `
-              <div class="card">
-                <span class="skill-tag">${s.category} · ${s.badge}</span>
-                <h3>${s.name}</h3>
-                <p>${s.summary}</p>
-                <div class="skill-prompt">示例：${s.prompt_example}</div>
-              </div>`
-            )
-            .join("");
+          if (data && Array.isArray(data.skills) && data.skills.length) {
+            renderSkills(data.skills);
+          }
         })
         .catch(() => {});
     })();

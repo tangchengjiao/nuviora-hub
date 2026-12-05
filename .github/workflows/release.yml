@@ -1,4 +1,4 @@
-name: Build and Release Desktop App
+name: Build and Release Nuviora Hub
 
 on:
   push:
@@ -7,12 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.0)"
-        required: false
-        default: "v1.0.0"
+        description: "Release tag (e.g. v1.1.0)"
+        required: true
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   publish-tauri:
@@ -21,11 +22,11 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: ""
+            args: "--bundles nsis"
           - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+            args: "--target aarch64-apple-darwin --bundles dmg"
           - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
+            args: "--target x86_64-apple-darwin --bundles dmg"
 
     runs-on: ${{ matrix.platform }}
 
@@ -58,16 +59,86 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: desktop
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag || 'v1.0.0' }}
-          releaseName: "阿诺 AI 工具箱 ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag || 'v1.0.0' }}"
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
+          releaseName: "诺维 AI · Nuviora Hub ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}"
           releaseBody: |
-            ## 阿诺 AI 工具箱正式版
+            ## 诺维 AI · Nuviora Hub 正式版
 
-            - **Windows 用户**：下载 `*-setup.exe` 双击安装即可（首次若遇 Windows SmartScreen 提示，点击「更多信息 → 仍要运行」）
-            - **macOS Apple Silicon (M1–M4)**：下载 `*aarch64.dmg` 拖入应用程序
-            - **macOS Intel**：下载 `*x64.dmg` 拖入应用程序
+            - **Windows 10/11 用户**：下载 `*-setup.exe` 双击安装（首次遇 Windows 蓝框点「更多信息 → 仍要运行」）
+            - **macOS Apple 芯片 (M1–M4)**：下载 `*aarch64.dmg` 拖入「应用程序」
+            - **macOS Intel 芯片**：下载 `*x64.dmg` 拖入「应用程序」
 
-            > 在线官网与使用说明：https://tangchengjiao.github.io/anuo-ai-toolbox/
+            > 品牌下载官网（含国内加速线路与专属顾问支持）：https://tangchengjiao.github.io/nuviora-hub/
+            > 内测旧版用户卸载原“阿诺 AI 工具箱”即可，本地 `~/.codex/` 密钥配置与技能 100% 通用无损。
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  deploy-manifest-to-pages:
+    needs: publish-tauri
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate static release-manifest.json and assemble site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p _site/catalog
+          cp -r docs/* _site/
+          cp -r catalog/* _site/catalog/
+          python3 - <<'PY'
+          import json, os, urllib.request, datetime
+          repo = os.environ["REPO"]
+          tag = os.environ["TAG_NAME"]
+          token = os.environ["GH_TOKEN"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
+              headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "nuviora-ci"}
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              rel = json.load(resp)
+          assets = {}
+          for a in rel.get("assets", []):
+              n = a["name"].lower()
+              info = {"name": a["name"], "url": a["browser_download_url"], "size": a.get("size", 0)}
+              if n.endswith("-setup.exe") or n.endswith(".exe"):
+                  assets["win"] = info
+              elif n.endswith(".dmg") and ("aarch64" in n or "arm64" in n):
+                  assets["mac_arm"] = info
+              elif n.endswith(".dmg") and ("x64" in n or "x86_64" in n):
+                  assets["mac_x64"] = info
+          manifest = {
+              "version": tag.lstrip("v"),
+              "tag": tag,
+              "published_at": datetime.date.today().isoformat(),
+              "release_page": rel.get("html_url", f"https://github.com/{repo}/releases/tag/{tag}"),
+              "mirrors": [
+                  {"id": "cn1", "label": "国内加速线路 1（推荐）", "prefix": "https://ghfast.top/"},
+                  {"id": "cn2", "label": "国内加速线路 2", "prefix": "https://gh-proxy.com/"},
+                  {"id": "gh", "label": "GitHub 官方原链", "prefix": ""}
+              ],
+              "assets": assets
+          }
+          with open("_site/release-manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+          print("MANIFEST GENERATED:", json.dumps(manifest, ensure_ascii=False))
+          PY
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
