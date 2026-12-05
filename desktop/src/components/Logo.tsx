@@ -8,15 +8,20 @@ export const Logo: React.FC<{ className?: string }> = ({
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     className={className}
-    aria-label="阿诺 AI 工具箱"
+    aria-label="诺维 AI · Nuviora Hub"
   >
     <defs>
-      <linearGradient id="anuoGrad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#2563EB" />
+      <linearGradient id="nhBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#0F172A" />
+        <stop offset="52%" stopColor="#1D4ED8" />
         <stop offset="100%" stopColor="#4F46E5" />
       </linearGradient>
+      <linearGradient id="nhRibbon" x1="20" y1="16" x2="45" y2="48" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFFFFF" />
+        <stop offset="100%" stopColor="#38BDF8" />
+      </linearGradient>
     </defs>
-    <rect x="3" y="3" width="58" height="58" rx="14" fill="url(#anuoGrad)" />
+    <rect x="3" y="3" width="58" height="58" rx="14" fill="url(#nhBg)" />
     <rect
       x="4"
       y="4"
@@ -24,17 +29,15 @@ export const Logo: React.FC<{ className?: string }> = ({
       height="56"
       rx="13"
       stroke="white"
-      strokeOpacity="0.22"
-      strokeWidth="1.5"
+      strokeOpacity="0.24"
+      strokeWidth="1.4"
     />
+    <rect x="15.5" y="16.5" width="7" height="31" rx="2.5" fill="white" />
+    <rect x="41.5" y="16.5" width="7" height="31" rx="2.5" fill="#E0F2FE" />
+    <path d="M18.8 16.5H24.6L45.2 47.5H39.4L18.8 16.5Z" fill="url(#nhRibbon)" />
     <path
-      d="M32 14L48 48H41L32 27.5L23 48H16L32 14Z"
-      fill="white"
-    />
-    <rect x="26.5" y="37.5" width="11" height="4.5" rx="2.25" fill="#38BDF8" />
-    <path
-      d="M46 16.5L47.2 19.3L50 20.5L47.2 21.7L46 24.5L44.8 21.7L42 20.5L44.8 19.3L46 16.5Z"
-      fill="#A5F3FC"
+      d="M50 11L51.3 14L54.3 15.3L51.3 16.6L50 19.6L48.7 16.6L45.7 15.3L48.7 14L50 11Z"
+      fill="#7DD3FC"
     />
   </svg>
 );
