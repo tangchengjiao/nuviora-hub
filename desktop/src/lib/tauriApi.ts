@@ -10,6 +10,7 @@ import type {
   ExistingConfig,
   InstallProgressEvent,
   KeyProfile,
+  LocalInstalledSkill,
   LocalInstallerCandidate,
   SkillCatalogResponse,
   SkillHubInstallResult,
@@ -255,7 +256,7 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   if (!isTauriEnv()) {
     return {
       os: "windows",
-      app_version: "1.3.0",
+      app_version: "1.4.0",
       config_path: "C:\\Users\\Demo\\.codex\\config.toml",
       skills_dir: "C:\\Users\\Demo\\.codex\\skills",
       default_base_url: "https://api.nuviora.pro/v1",
@@ -292,6 +293,27 @@ export async function installCodexApp(
     };
   }
   return invoke<CodexDetectResult>("install_codex_app", { isUpgrade });
+}
+
+export async function cancelCodexInstall(): Promise<void> {
+  if (!isTauriEnv()) return;
+  return invoke<void>("cancel_codex_install");
+}
+
+export async function installCodexFromUrl(
+  url: string
+): Promise<CodexDetectResult> {
+  if (!isTauriEnv()) {
+    await new Promise((r) => setTimeout(r, 900));
+    return {
+      installed: true,
+      running: false,
+      app_name: "OpenAI.Codex",
+      version: "26.1201.5006.0",
+      winget_available: true,
+    };
+  }
+  return invoke<CodexDetectResult>("install_codex_from_url", { url });
 }
 
 export async function scanLocalInstallers(): Promise<LocalInstallerCandidate[]> {
@@ -567,16 +589,78 @@ export async function uninstallSkill(skillId: string): Promise<void> {
   return invoke<void>("uninstall_skill", { skillId });
 }
 
+export async function listLocalInstalledSkills(): Promise<
+  LocalInstalledSkill[]
+> {
+  if (!isTauriEnv()) {
+    return [
+      {
+        id: "ecommerce-product-studio",
+        name: "电商棚拍主图与带货编导",
+        description:
+          "随手拍产品图一键生成 4 套商业棚拍主图方案、原生出图与 3 条 30 秒带货口播脚本。",
+        path: "~/.codex/skills/ecommerce-product-studio",
+        is_curated: true,
+      },
+      {
+        id: "viral-content-repurposer",
+        name: "自媒体爆款拆解与一鱼多吃",
+        description:
+          "拖入爆款数据或对标文案，一键输出爆款规律提炼、小红书图文与抖音分镜脚本。",
+        path: "~/.codex/skills/viral-content-repurposer",
+        is_curated: true,
+      },
+    ];
+  }
+  return invoke<LocalInstalledSkill[]>("list_local_installed_skills");
+}
+
 export async function searchSkillHub(params: {
   keyword?: string;
   category?: string;
   page?: number;
+  pageSize?: number;
+  sortBy?: "downloads" | "stars" | "updatedAt";
 }): Promise<SkillHubSearchResponse> {
   if (!isTauriEnv()) {
+    const pg = params.page || 1;
+    const ps = params.pageSize || 24;
     return {
       ok: true,
-      total: 253728,
-      items: [],
+      total: 254325,
+      page: pg,
+      page_size: ps,
+      has_more: pg < 5,
+      items: [
+        {
+          slug: `demo-skill-p${pg}-1`,
+          name: `小红书爆款图文生成器 (第 ${pg} 页)`,
+          description: "根据关键词自动规划小红书封面、痛点标题、正文排版与高互动标签。",
+          category: "content",
+          downloads: 184200,
+          stars: 920,
+          version: "2.1.0",
+          author: "SkillHub 社区精选",
+          certified_org: "认证开发者",
+          icon_url: null,
+          homepage: "https://skillhub.cn",
+          installed: false,
+        },
+        {
+          slug: `demo-skill-p${pg}-2`,
+          name: `WPS / Excel 自动化报表助手 (第 ${pg} 页)`,
+          description: "一键清洗杂乱财务与运营表格，自动生成透视摘要与可视化图表建议。",
+          category: "office",
+          downloads: 129800,
+          stars: 640,
+          version: "1.8.2",
+          author: "效率工坊",
+          certified_org: null,
+          icon_url: null,
+          homepage: "https://skillhub.cn",
+          installed: false,
+        },
+      ],
       error: null,
     };
   }
@@ -619,8 +703,8 @@ export async function checkToolboxUpdate(): Promise<ToolboxUpdateInfo> {
   if (!isTauriEnv()) {
     return {
       has_update: false,
-      current_version: "1.3.0",
-      latest_version: "1.3.0",
+      current_version: "1.4.0",
+      latest_version: "1.4.0",
       release_url: "https://tangchengjiao.github.io/nuviora-hub/",
     };
   }

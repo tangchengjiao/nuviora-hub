@@ -251,7 +251,7 @@
     }
 
     /* 2-Column FAQ */
-    .faq-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .faq-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; align-items: start; }
     @media (max-width: 820px) { .faq-grid { grid-template-columns: 1fr; } }
     details {
       background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px;
@@ -333,7 +333,7 @@
           <!-- Layer 1: Compact Status Pill -->
           <div class="pill">
             <span class="pill-dot"></span>
-            <span id="version-pill">v1.3.0 正式版 · Win & Mac 免费开源 · 仅 2 MB</span>
+            <span id="version-pill">v1.4.0 正式版 · Win & Mac 免费开源 · 仅 2 MB</span>
           </div>
 
           <!-- Layer 2: Crisp 2-Line Title (Zero orphan chars!) + Short Subtitle -->
@@ -373,8 +373,8 @@
           </div>
         </div>
 
-        <!-- Clean Sidebar-less App Preview (Matches v1.3.0 Desktop 1:1!) -->
-        <div class="app-frame" aria-label="诺维 AI v1.3.0 桌面端预览">
+        <!-- Clean Sidebar-less App Preview (Matches v1.4.0 Desktop 1:1!) -->
+        <div class="app-frame" aria-label="诺维 AI v1.4.0 桌面端预览">
           <div class="app-chrome">
             <div class="dots"><span></span><span></span><span></span></div>
             <div style="font-size:12px;font-weight:800;color:#334155;">诺维 AI · Nuviora Hub</div>
@@ -485,8 +485,8 @@
           <div class="card">
             <div>
               <div class="badge-num">01</div>
-              <h3>一键装 Codex + 离线拖拽</h3>
-              <p>Windows 优先直连微软商店正版自动安装；若遇地区限制，支持一键扫描「下载」目录或直接拖入离线包自动装好。</p>
+              <h3>国内无代理直装 Codex</h3>
+              <p>Windows 直连微软官方国内边缘 CDN 下载最新正版签名包（支持断点续传与实时网速显示），无需打开微软商店、无需改系统地区；同时支持直链与离线包拖入自动验签安装。</p>
             </div>
           </div>
           <div class="card">
@@ -592,15 +592,15 @@
           </details>
           <details open>
             <summary>我本来就有 ChatGPT 官方会员，可以和中转站一起切换用吗？</summary>
-            <p>完全可以！v1.3.0 内置「三栖通行证切换台」：切换前会自动把你的官方登录态安全快照到本地隔离仓，支持多个官方账号、诺维算力与任意第三方中转站一键互切并自动重启 Codex，互不覆盖、绝不丢失官方会员登录态。</p>
+            <p>完全可以！v1.4.0 内置「三栖通行证切换台」：切换前会自动把你的官方登录态安全快照到本地隔离仓，支持多个官方账号、诺维算力与任意第三方中转站一键互切并自动重启 Codex，互不覆盖、绝不丢失官方会员登录态。</p>
           </details>
           <details>
             <summary>为什么以前接中转站后 Codex 底部只显示「自定义 中」选不了模型？</summary>
-            <p>因为新版 Codex 桌面端读取本地专用模型目录格式，直接填中转 URL 无法解析。Nuviora Hub v1.3.0 会自动合成兼容新版 Codex 的本地模型目录并写入配置，重启后即可在 Codex 内自由下拉切换全部模型。</p>
+            <p>因为新版 Codex 桌面端读取本地专用模型目录格式，直接填中转 URL 无法解析。Nuviora Hub v1.4.0 会自动合成兼容新版 Codex 的本地模型目录并写入配置，重启后即可在 Codex 内自由下拉切换全部模型。</p>
           </details>
           <details>
-            <summary>国内网络下如果第 1 步微软商店装不上，怎么办？</summary>
-            <p>若是微软商店中国区区域限制，点软件内提示的「打开地区设置」改香港/新加坡 3 秒即可解锁；也可联系顾问领国内高速离线包，下载后直接拖进 Nuviora Hub 窗口即可自动安装。</p>
+            <summary>国内网络没有代理，也能直接下载安装官方 Codex 吗？</summary>
+            <p>完全可以！v1.4.0 内置微软官方底层边缘节点直连通道，跳过易卡死的微软商店客户端，直接从微软国内缓存 CDN 满速拉取带官方签名的最新正版安装包，自动校验 SHA-1 与数字签名后一键装好，支持断点续传。</p>
           </details>
           <details>
             <summary>Mac 怎么分辨选 Apple 芯片还是 Intel 芯片版？</summary>
@@ -636,7 +636,7 @@
   <script>
     (function () {
       const DEFAULT_MANIFEST = {
-        version: "1.3.0",
+        version: "1.4.0",
         release_page: "https://github.com/tangchengjiao/nuviora-hub/releases/latest",
         mirrors: [
           { id: "cn1", label: "国内加速 1", prefix: "https://ghfast.top/" },
@@ -644,9 +644,9 @@
           { id: "gh", label: "GitHub 原链", prefix: "" }
         ],
         assets: {
-          win: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.3.0/Nuviora-Hub_1.3.0_x64-setup.exe" },
-          mac_arm: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.3.0/Nuviora-Hub_1.3.0_aarch64.dmg" },
-          mac_x64: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.3.0/Nuviora-Hub_1.3.0_x64.dmg" }
+          win: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.4.0/Nuviora-Hub_1.4.0_x64-setup.exe" },
+          mac_arm: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.4.0/Nuviora-Hub_1.4.0_aarch64.dmg" },
+          mac_x64: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.4.0/Nuviora-Hub_1.4.0_x64.dmg" }
         }
       };
 
@@ -713,7 +713,7 @@
       }
 
       function renderDownloads() {
-        const ver = "v" + String(manifest.version || "1.3.0").replace(/^v/, "");
+        const ver = "v" + String(manifest.version || "1.4.0").replace(/^v/, "");
         versionPill.textContent = `${ver} 正式版 · Win & Mac 免费开源 · 仅 2 MB`;
         const shortMirror = getActiveMirror()
           .label.replace(/（推荐）/, "")
