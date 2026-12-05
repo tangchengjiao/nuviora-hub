@@ -1,6 +1,6 @@
 [package]
 name = "nuviora-hub"
-version = "1.1.0"
+version = "1.2.0"
 description = "诺维 AI (Nuviora Hub) - AI 桌面端配置、实时额度看板与 Skill 技能管理器"
 authors = ["Nuviora AI"]
 license = "MIT"

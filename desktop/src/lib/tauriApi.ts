@@ -66,13 +66,78 @@ const MOCK_SKILLS: SkillCatalogResponse = {
       id: "daily-office-copilot",
       name: "会议纪要与周报方案提炼助手",
       category: "效率办公",
-      badge: "老板/职场通用",
+      badge: "职场通用",
       summary:
-        "把杂乱的语音转写、聊天记录、PDF 或表格资料，一键整理成结构化会议纪要、行动项清单与汇报周报。",
+        "把杂乱的语音转写、聊天记录、PDF 或表格资料，一键整理成结构化会议纪要、行动清单与周报。",
       prompt_example:
         "用 daily-office-copilot 技能，帮我把这份零散会议记录整理成标准会议纪要和负责人待办表",
       author: "诺维严选 · 开源免费",
       file_path: "catalog/skills/daily-office-copilot/SKILL.md",
+      installed: false,
+    },
+    {
+      id: "ecommerce-detail-copywriter",
+      name: "详情页策划与高情商客服话术",
+      category: "电商卖货",
+      badge: "转化翻倍",
+      summary:
+        "输入商品参数或差评痛点，一键生成 6 屏高转化详情页卖点文案与催付、砍价、差评回复话术。",
+      prompt_example:
+        "用 ecommerce-detail-copywriter 技能，为这款产品生成 6 屏详情页卖点文案和高情商售后话术",
+      author: "诺维严选 · 开源免费",
+      file_path: "catalog/skills/ecommerce-detail-copywriter/SKILL.md",
+      installed: false,
+    },
+    {
+      id: "wechat-article-writer",
+      name: "公众号长文与 10 组爆款标题",
+      category: "自媒体运营",
+      badge: "去 AI 味",
+      summary:
+        "把语音草稿或零散想法扩写成顺畅自然的深度长文，彻底去除翻译腔并附 10 组高打开率标题。",
+      prompt_example:
+        "用 wechat-article-writer 技能，把这段口语草稿写成 2000 字公众号长文并配 10 个爆款标题",
+      author: "诺维严选 · 开源免费",
+      file_path: "catalog/skills/wechat-article-writer/SKILL.md",
+      installed: false,
+    },
+    {
+      id: "data-excel-analyst",
+      name: "Excel 账单数据一键透视洞察",
+      category: "效率办公",
+      badge: "小白算表",
+      summary:
+        "拖入销售表、投流账单或经营流水，不会写函数也能自动算毛利和 ROI，一眼揪出亏损异常项。",
+      prompt_example:
+        "用 data-excel-analyst 技能，分析这份月度销售表，找出高利润爆品和亏损 SKU 并给出调整建议",
+      author: "诺维严选 · 开源免费",
+      file_path: "catalog/skills/data-excel-analyst/SKILL.md",
+      installed: false,
+    },
+    {
+      id: "ppt-deck-architect",
+      name: "商业提案与汇报 PPT 大纲设计",
+      category: "效率办公",
+      badge: "汇报神器",
+      summary:
+        "把 Word 方案一键拆成 12–15 页逻辑严密的逐页标题、精炼要点、配图建议与上台口播演讲词。",
+      prompt_example:
+        "用 ppt-deck-architect 技能，把这份合作方案整理成 12 页招商汇报 PPT 逐页大纲与演讲词",
+      author: "诺维严选 · 开源免费",
+      file_path: "catalog/skills/ppt-deck-architect/SKILL.md",
+      installed: false,
+    },
+    {
+      id: "private-domain-sales",
+      name: "朋友圈种草与私域成交 SOP",
+      category: "私域与经营",
+      badge: "高客单必备",
+      summary:
+        "为实体店、美业、知识付费与顾问生成 7 天不刷屏朋友圈文案日历与破冰、跟进、复购成交话术。",
+      prompt_example:
+        "用 private-domain-sales 技能，为我的业务设计 7 天不刷屏朋友圈种草文案和一对一跟进话术",
+      author: "诺维严选 · 开源免费",
+      file_path: "catalog/skills/private-domain-sales/SKILL.md",
       installed: false,
     },
   ],
@@ -82,7 +147,7 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   if (!isTauriEnv()) {
     return {
       os: "windows",
-      app_version: "1.1.0",
+      app_version: "1.2.0",
       config_path: "C:\\Users\\Demo\\.codex\\config.toml",
       skills_dir: "C:\\Users\\Demo\\.codex\\skills",
       default_base_url: "https://api.nuviora.pro/v1",
@@ -96,8 +161,9 @@ export async function detectCodexApp(): Promise<CodexDetectResult> {
   if (!isTauriEnv()) {
     return {
       installed: true,
+      running: false,
       app_name: "OpenAI.Codex",
-      version: "1.2026.1205",
+      version: "26.1123.13983.0",
       winget_available: true,
     };
   }
@@ -111,8 +177,9 @@ export async function installCodexApp(
     await new Promise((r) => setTimeout(r, 900));
     return {
       installed: true,
+      running: false,
       app_name: "OpenAI.Codex",
-      version: "1.2026.1205",
+      version: "26.1123.13983.0",
       winget_available: true,
     };
   }
@@ -135,8 +202,9 @@ export async function installLocalPackagePath(
   if (!isTauriEnv()) {
     return {
       installed: true,
+      running: false,
       app_name: "OpenAI.Codex",
-      version: "1.2026.1205",
+      version: "26.1123.13983.0",
       winget_available: true,
     };
   }
