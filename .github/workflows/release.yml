@@ -12,8 +12,7 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
+  actions: write
 
 jobs:
   publish-tauri:
@@ -74,71 +73,12 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
-  deploy-manifest-to-pages:
+  trigger-pages-sync:
     needs: publish-tauri
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Generate static release-manifest.json and assemble site
+      - name: Trigger GitHub Pages manifest sync on main branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
           REPO: ${{ github.repository }}
-        run: |
-          mkdir -p _site/catalog
-          cp -r docs/* _site/
-          cp -r catalog/* _site/catalog/
-          python3 - <<'PY'
-          import json, os, urllib.request, datetime
-          repo = os.environ["REPO"]
-          tag = os.environ["TAG_NAME"]
-          token = os.environ["GH_TOKEN"]
-          req = urllib.request.Request(
-              f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
-              headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "nuviora-ci"}
-          )
-          with urllib.request.urlopen(req, timeout=20) as resp:
-              rel = json.load(resp)
-          assets = {}
-          for a in rel.get("assets", []):
-              n = a["name"].lower()
-              info = {"name": a["name"], "url": a["browser_download_url"], "size": a.get("size", 0)}
-              if n.endswith("-setup.exe") or n.endswith(".exe"):
-                  assets["win"] = info
-              elif n.endswith(".dmg") and ("aarch64" in n or "arm64" in n):
-                  assets["mac_arm"] = info
-              elif n.endswith(".dmg") and ("x64" in n or "x86_64" in n):
-                  assets["mac_x64"] = info
-          manifest = {
-              "version": tag.lstrip("v"),
-              "tag": tag,
-              "published_at": datetime.date.today().isoformat(),
-              "release_page": rel.get("html_url", f"https://github.com/{repo}/releases/tag/{tag}"),
-              "mirrors": [
-                  {"id": "cn1", "label": "国内加速线路 1（推荐）", "prefix": "https://ghfast.top/"},
-                  {"id": "cn2", "label": "国内加速线路 2", "prefix": "https://gh-proxy.com/"},
-                  {"id": "gh", "label": "GitHub 官方原链", "prefix": ""}
-              ],
-              "assets": assets
-          }
-          with open("_site/release-manifest.json", "w", encoding="utf-8") as f:
-              json.dump(manifest, f, ensure_ascii=False, indent=2)
-          print("MANIFEST GENERATED:", json.dumps(manifest, ensure_ascii=False))
-          PY
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: "_site"
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+        run: gh workflow run pages.yml --ref main -R "$REPO"

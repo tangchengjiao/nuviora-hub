@@ -29,11 +29,55 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Assemble static site
+      - name: Assemble static site and sync latest release-manifest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           mkdir -p _site/catalog
           cp -r docs/* _site/
           cp -r catalog/* _site/catalog/
+          python3 - <<'PY'
+          import json, os, urllib.request, datetime
+          repo = os.environ["REPO"]
+          token = os.environ["GH_TOKEN"]
+          try:
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/releases/latest",
+                  headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "nuviora-pages-ci"}
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  rel = json.load(resp)
+              tag = rel.get("tag_name", "v1.1.0")
+              assets = {}
+              for a in rel.get("assets", []):
+                  n = a["name"].lower()
+                  info = {"name": a["name"], "url": a["browser_download_url"], "size": a.get("size", 0)}
+                  if n.endswith("-setup.exe") or n.endswith(".exe"):
+                      assets["win"] = info
+                  elif n.endswith(".dmg") and ("aarch64" in n or "arm64" in n):
+                      assets["mac_arm"] = info
+                  elif n.endswith(".dmg") and ("x64" in n or "x86_64" in n):
+                      assets["mac_x64"] = info
+              if assets:
+                  manifest = {
+                      "version": tag.lstrip("v"),
+                      "tag": tag,
+                      "published_at": datetime.date.today().isoformat(),
+                      "release_page": rel.get("html_url", f"https://github.com/{repo}/releases/tag/{tag}"),
+                      "mirrors": [
+                          {"id": "cn1", "label": "国内加速线路 1（推荐）", "prefix": "https://ghfast.top/"},
+                          {"id": "cn2", "label": "国内加速线路 2", "prefix": "https://gh-proxy.com/"},
+                          {"id": "gh", "label": "GitHub 官方原链", "prefix": ""}
+                      ],
+                      "assets": assets
+                  }
+                  with open("_site/release-manifest.json", "w", encoding="utf-8") as f:
+                      json.dump(manifest, f, ensure_ascii=False, indent=2)
+                  print("SYNCED LATEST MANIFEST:", tag, list(assets.keys()))
+          except Exception as e:
+              print("Fallback to repo docs/release-manifest.json:", e)
+          PY
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
