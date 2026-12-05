@@ -60,6 +60,12 @@ jobs:
                   elif n.endswith(".dmg") and ("x64" in n or "x86_64" in n):
                       assets["mac_x64"] = info
               if assets:
+                  codex_cfg = None
+                  try:
+                      with open("docs/release-manifest.json", "r", encoding="utf-8") as rf:
+                          codex_cfg = json.load(rf).get("codex_install_config")
+                  except Exception:
+                      pass
                   manifest = {
                       "version": tag.lstrip("v"),
                       "tag": tag,
@@ -72,6 +78,8 @@ jobs:
                       ],
                       "assets": assets
                   }
+                  if codex_cfg:
+                      manifest["codex_install_config"] = codex_cfg
                   with open("_site/release-manifest.json", "w", encoding="utf-8") as f:
                       json.dump(manifest, f, ensure_ascii=False, indent=2)
                   print("SYNCED LATEST MANIFEST:", tag, list(assets.keys()))

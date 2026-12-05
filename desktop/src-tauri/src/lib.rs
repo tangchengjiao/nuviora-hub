@@ -1,19 +1,18 @@
+mod installer;
 mod vault;
 
 use chrono::Local;
-#[cfg(target_os = "macos")]
-use futures_util::StreamExt;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
 use std::io::{Cursor, Read};
-#[cfg(target_os = "macos")]
-use std::path::Path;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+#[cfg(target_os = "windows")]
+use std::process::Stdio;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -28,11 +27,6 @@ use std::os::windows::process::CommandExt;
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-
-#[cfg(target_os = "windows")]
-const MS_STORE_PRODUCT_ID: &str = "9PLM9XGG6VKS";
-#[cfg(target_os = "macos")]
-const MAC_OFFICIAL_DMG_URL: &str = "https://persistent.oaistatic.com/codex-app-prod/Codex.dmg";
 
 const GITHUB_REPO: &str = "tangchengjiao/nuviora-hub";
 const PAGES_BASE_URL: &str = "https://tangchengjiao.github.io/nuviora-hub";
@@ -63,6 +57,7 @@ const EMBEDDED_SKILL_PRIVATE: &str =
     include_str!("../../../catalog/skills/private-domain-sales/SKILL.md");
 
 fn silent_command(program: &str) -> Command {
+    #[allow(unused_mut)]
     let mut cmd = Command::new(program);
     #[cfg(target_os = "windows")]
     {
@@ -258,8 +253,20 @@ struct SkillHubItem {
 struct SkillHubSearchResponse {
     ok: bool,
     total: u64,
+    page: u32,
+    page_size: u32,
+    has_more: bool,
     items: Vec<SkillHubItem>,
     error: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+struct LocalInstalledSkill {
+    id: String,
+    name: String,
+    description: String,
+    path: String,
+    is_curated: bool,
 }
 
 #[derive(Serialize)]
@@ -477,8 +484,93 @@ fn emit_progress(
 }
 
 // ============================================================================
-// Deadlock-free Official Installer + Local Offline Scanner/Installer
+// Direct Official CDN Installer (Microsoft FE3 / macOS Direct) + Signature Gate
 // ============================================================================
+
+#[cfg(target_os = "windows")]
+fn encode_path_for_ps_utf8(path: &Path) -> String {
+    use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+    let b64 = B64.encode(path.to_string_lossy().as_bytes());
+    // Pure Base64 (A-Z, a-z, 0-9, +, /, =) -> 100% immune to ASCII & Unicode curly-quote escaping!
+    format!(
+        "[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{}'))",
+        b64
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn verify_windows_official_signature(path: &Path, allowed_signers: &[String]) -> Result<(), String> {
+    let ps_path_expr = encode_path_for_ps_utf8(path);
+    let script = format!(
+        "$p = {}; $sig = Get-AuthenticodeSignature -LiteralPath $p; if ($sig -and $sig.Status -eq 'Valid' -and $sig.SignerCertificate) {{ Write-Output ('VALID|' + $sig.SignerCertificate.Subject) }} else {{ Write-Output ('INVALID|' + $sig.Status) }}",
+        ps_path_expr
+    );
+    let out = silent_command("powershell.exe")
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+        .map_err(|e| format!("校验安装包数字签名失败: {}", e))?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let Some(subject) = text.strip_prefix("VALID|") else {
+        return Err(format!(
+            "安装包数字签名校验未通过（{}），为保护电脑安全已拦截安装",
+            if text.is_empty() { "未签名或文件受损" } else { &text }
+        ));
+    };
+
+    let is_official_openai_signer = allowed_signers
+        .iter()
+        .any(|marker| !marker.is_empty() && subject.contains(marker.as_str()));
+
+    if is_official_openai_signer {
+        Ok(())
+    } else {
+        Err(format!(
+            "安全拦截：该安装包签发者非 OpenAI 官方证书（{}），已拒绝安装",
+            subject
+        ))
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn install_windows_msix_with_uac(path: &Path) -> Result<bool, String> {
+    let ps_path_expr = encode_path_for_ps_utf8(path);
+
+    // 1. Try silent install first and strictly require exit code 0
+    let silent_cmd = format!(
+        "$p = {}; Add-AppxPackage -LiteralPath $p -ForceApplicationShutdown -ErrorAction Stop",
+        ps_path_expr
+    );
+    if let Ok(out) = silent_command("powershell.exe")
+        .args(["-NoProfile", "-Command", &silent_cmd])
+        .output()
+    {
+        if out.status.success() {
+            return Ok(true);
+        }
+    }
+
+    // 2. OpenAI.Codex registers localSystemServices -> elevate once via native Windows UAC prompt!
+    // Uses pure Base64 path decoding (immune to spaces, CJK, and Unicode curly quotes!) and strictly returns exit code!
+    let arg_list_raw = format!(
+        "-NoProfile -Command \"$p = {}; try {{ Add-AppxPackage -LiteralPath $p -ForceApplicationShutdown -ErrorAction Stop; exit 0 }} catch {{ sc.exe config ClipSvc start= auto | Out-Null; net start ClipSvc | Out-Null; try {{ Add-AppxPackage -LiteralPath $p -ForceApplicationShutdown -ErrorAction Stop; exit 0 }} catch {{ exit 1 }} }}\"",
+        ps_path_expr
+    );
+    let outer_cmd = format!(
+        "$proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -ArgumentList '{}'; if ($proc) {{ exit $proc.ExitCode }} else {{ exit 1 }}",
+        arg_list_raw.replace('\'', "''")
+    );
+    let status = silent_command("powershell.exe")
+        .args(["-NoProfile", "-Command", &outer_cmd])
+        .status()
+        .map_err(|e| format!("拉起管理员安装失败: {}", e))?;
+
+    Ok(status.success())
+}
+
+#[tauri::command]
+fn cancel_codex_install() {
+    installer::request_cancel_download();
+}
 
 #[tauri::command]
 async fn install_codex_app(
@@ -486,205 +578,227 @@ async fn install_codex_app(
     is_upgrade: Option<bool>,
 ) -> Result<CodexDetectResult, String> {
     let upgrade_mode = is_upgrade.unwrap_or(false);
+    let task_guard = installer::begin_install_task()?;
+    let my_gen = task_guard.gen;
+    let remote_cfg = installer::fetch_remote_codex_config(my_gen).await;
 
     #[cfg(target_os = "windows")]
     {
-        let app_clone = app.clone();
-        tokio::task::spawn_blocking(move || -> Result<CodexDetectResult, String> {
-            emit_progress(
-                &app_clone,
-                "prepare",
-                10,
-                "正在连接微软官方应用商店通道...",
-                false,
-                false,
-                false,
-                false,
-            );
+        emit_progress(
+            &app,
+            "prepare",
+            6,
+            if upgrade_mode {
+                "正在直连微软官方通道检查最新版 Codex（无需代理、无需跳转商店）..."
+            } else {
+                "正在直连微软官方国内高速通道获取正版 Codex（无需代理、无需跳转商店）..."
+            },
+            false,
+            false,
+            false,
+            false,
+        );
 
-            let has_winget = silent_command("winget")
-                .arg("--version")
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-
-            if !has_winget {
-                emit_progress(
-                    &app_clone,
-                    "fallback",
-                    0,
-                    "当前精简版系统未检测到微软商店组件，可使用下方备用方式或直接拖入离线安装包。",
-                    true,
-                    false,
-                    true,
-                    false,
+        let pkg = match installer::resolve_microsoft_codex_msix(my_gen, &remote_cfg).await {
+            Ok(p) => p,
+            Err(err) => {
+                if installer::is_gen_cancelled(my_gen) {
+                    emit_progress(&app, "cancelled", 0, "已取消下载。", true, false, false, false);
+                    return Err("已取消下载".to_string());
+                }
+                let msg = format!(
+                    "微软直连通道暂未连通（{}），可使用下方「粘贴离线包直链」或「拖入/选择本地安装包」。",
+                    err
                 );
-                return Err("系统未检测到 winget 组件，请使用下方备用安装方式。".to_string());
+                emit_progress(&app, "fallback", 0, &msg, true, false, true, false);
+                return Err(msg);
             }
+        };
 
-            let subcmd = if upgrade_mode { "upgrade" } else { "install" };
-            emit_progress(
-                &app_clone,
-                "downloading",
-                22,
-                if upgrade_mode {
-                    "正在通过微软官方源检查并更新最新桌面端..."
-                } else {
-                    "正在通过微软官方源下载最新桌面端（无需跳转网页）..."
-                },
-                false,
-                false,
-                false,
-                false,
-            );
+        let cache_dir = installer::downloads_cache_dir()?;
+        let dest_msix = cache_dir.join(format!("{}.msix", pkg.moniker));
 
-            let mut child = silent_command("winget")
-                .args([
-                    subcmd,
-                    "--id",
-                    MS_STORE_PRODUCT_ID,
-                    "--source",
-                    "msstore",
-                    "--accept-package-agreements",
-                    "--accept-source-agreements",
-                ])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|e| format!("启动微软安装通道失败: {}", e))?;
-
-            // Continuously drain BOTH stdout and stderr in separate threads to prevent pipe deadlock!
-            let log_buf = Arc::new(Mutex::new(String::new()));
-            let out_handle = child.stdout.take().map(|mut stdout| {
-                let buf = Arc::clone(&log_buf);
-                std::thread::spawn(move || {
-                    let mut chunk = [0u8; 2048];
-                    while let Ok(n) = stdout.read(&mut chunk) {
-                        if n == 0 {
-                            break;
-                        }
-                        let s = String::from_utf8_lossy(&chunk[..n]);
-                        if let Ok(mut guard) = buf.lock() {
-                            guard.push_str(&s);
-                            if guard.len() > 16384 {
-                                let drain = guard.len() - 8192;
-                                guard.drain(..drain);
-                            }
+        // Reuse valid cached download if exact size & SHA-1 already on disk
+        let mut need_download = true;
+        if dest_msix.exists() {
+            if let Ok(meta) = fs::metadata(&dest_msix) {
+                if meta.len() == pkg.total_bytes {
+                    if let Some(ref exp_sha1) = pkg.expected_sha1_b64 {
+                        let p_clone = dest_msix.clone();
+                        let sha_ok = tokio::task::spawn_blocking(move || {
+                            installer::compute_file_sha1_b64(&p_clone)
+                        })
+                        .await
+                        .ok()
+                        .and_then(|r| r.ok())
+                        .map(|actual| actual == *exp_sha1)
+                        .unwrap_or(false);
+                        if sha_ok {
+                            need_download = false;
                         }
                     }
-                })
-            });
-            let err_handle = child.stderr.take().map(|mut stderr| {
-                let buf = Arc::clone(&log_buf);
-                std::thread::spawn(move || {
-                    let mut chunk = [0u8; 2048];
-                    while let Ok(n) = stderr.read(&mut chunk) {
-                        if n == 0 {
-                            break;
-                        }
-                        let s = String::from_utf8_lossy(&chunk[..n]);
-                        if let Ok(mut guard) = buf.lock() {
-                            guard.push_str(&s);
-                        }
-                    }
-                })
-            });
-
-            let start = Instant::now();
-            let timeout = Duration::from_secs(180);
-            let mut progress: u8 = 26;
-            let mut timed_out = false;
-
-            loop {
-                match child.try_wait() {
-                    Ok(Some(_)) => break,
-                    Ok(None) => {
-                        if start.elapsed() > timeout {
-                            let _ = child.kill();
-                            timed_out = true;
-                            break;
-                        }
-                        std::thread::sleep(Duration::from_millis(900));
-                        let snapshot = log_buf.lock().map(|g| g.clone()).unwrap_or_default();
-                        let lower = snapshot.to_lowercase();
-                        let msg = if lower.contains("install") || snapshot.contains("正在安装") {
-                            progress = progress.max(72).min(88) + 2;
-                            "下载完成，正在校验微软官方签名并安装..."
-                        } else if lower.contains("download") || snapshot.contains("下载") {
-                            progress = (progress + 4).min(70);
-                            "正在从微软官方 CDN 下载最新正版安装包..."
-                        } else {
-                            progress = (progress + 3).min(56);
-                            "正在与微软官方应用商店同步安装信息..."
-                        };
-                        emit_progress(
-                            &app_clone,
-                            "installing",
-                            progress.min(88),
-                            msg,
-                            false,
-                            false,
-                            false,
-                            false,
-                        );
-                    }
-                    Err(e) => return Err(format!("等待安装进程异常: {}", e)),
                 }
             }
+        }
 
-            if let Some(h) = out_handle {
-                let _ = h.join();
-            }
-            if let Some(h) = err_handle {
-                let _ = h.join();
-            }
-
-            let full_log = log_buf.lock().map(|g| g.clone()).unwrap_or_default();
-            let detected = detect_codex_sync();
-            if detected.installed {
-                emit_progress(
-                    &app_clone,
-                    "done",
-                    100,
-                    "安装完成！官方最新版 AI 桌面端已就绪。",
-                    true,
-                    true,
-                    false,
-                    false,
-                );
-                return Ok(detected);
-            }
-
-            let lower = full_log.to_lowercase();
-            let is_region_lock = lower.contains("no package found")
-                || full_log.contains("找不到")
-                || lower.contains("region")
-                || lower.contains("not available");
-
-            let fail_msg = if timed_out {
-                "微软商店响应超时，建议改用下方「切换地区解锁商店」或「联系客服领国内离线包 → 拖入即装」。"
-            } else if is_region_lock {
-                "检测到 Windows 当前系统地区受商店区域限制，可点下方「打开系统地区设置」改香港/新加坡秒解锁，或直接拖入离线包安装。"
-            } else {
-                "微软商店自动通道暂未完成，可使用下方「打开微软商店」或「自动扫描/拖入离线安装包」完成。"
-            };
-
+        if need_download {
+            let total_mb = pkg.total_bytes as f64 / (1024.0 * 1024.0);
             emit_progress(
-                &app_clone,
-                "fallback",
-                0,
-                fail_msg,
-                true,
+                &app,
+                "downloading",
+                10,
+                &format!(
+                    "已连接微软国内边缘节点，开始下载正版 Codex ({:.1} MB)...",
+                    total_mb
+                ),
                 false,
-                true,
-                is_region_lock,
+                false,
+                false,
+                false,
             );
-            Err(fail_msg.to_string())
+
+            let app_prog = app.clone();
+            let dl_res = installer::download_file_resumable(
+                &pkg.download_url,
+                &dest_msix,
+                Some(pkg.total_bytes),
+                true,
+                my_gen,
+                move |st| {
+                    let pct = if st.total > 0 {
+                        (10 + ((st.downloaded as f64 / st.total as f64) * 76.0) as u8).min(86)
+                    } else {
+                        40
+                    };
+                    let done_mb = st.downloaded as f64 / (1024.0 * 1024.0);
+                    let tot_mb = st.total as f64 / (1024.0 * 1024.0);
+                    let rem_bytes = st.total.saturating_sub(st.downloaded);
+                    let eta_txt = installer::format_eta_zh(rem_bytes, st.speed_mb_s);
+                    let speed_txt = if st.speed_mb_s >= 0.05 {
+                        if eta_txt.is_empty() {
+                            format!(" · {:.1} MB/s", st.speed_mb_s)
+                        } else {
+                            format!(" · {:.1} MB/s · {}", st.speed_mb_s, eta_txt)
+                        }
+                    } else {
+                        String::new()
+                    };
+                    emit_progress(
+                        &app_prog,
+                        "downloading",
+                        pct,
+                        &format!(
+                            "正在高速下载微软官方正版包 ({:.1} / {:.1} MB{})",
+                            done_mb, tot_mb, speed_txt
+                        ),
+                        false,
+                        false,
+                        false,
+                        false,
+                    );
+                },
+            )
+            .await;
+
+            if let Err(err) = dl_res {
+                if installer::is_gen_cancelled(my_gen) {
+                    emit_progress(
+                        &app,
+                        "cancelled",
+                        0,
+                        "已取消下载（已保留下载进度，随时点按钮可断点续传）。",
+                        true,
+                        false,
+                        false,
+                        false,
+                    );
+                    return Err("已取消下载".to_string());
+                }
+                emit_progress(&app, "fallback", 0, &err, true, false, true, false);
+                return Err(err);
+            }
+        }
+
+        emit_progress(
+            &app,
+            "verifying",
+            88,
+            "下载完成！正在校验微软官方 SHA-1 摘要与 OpenAI 官方数字签名...",
+            false,
+            false,
+            false,
+            false,
+        );
+
+        let verify_path = dest_msix.clone();
+        let expected_sha1 = pkg.expected_sha1_b64.clone();
+        let allowed_signers = remote_cfg.win_allowed_signers.clone();
+        let verify_outcome = tokio::task::spawn_blocking(move || -> Result<(), String> {
+            if let Some(exp) = expected_sha1 {
+                let actual = installer::compute_file_sha1_b64(&verify_path)?;
+                if actual != exp {
+                    let _ = fs::remove_file(&verify_path);
+                    return Err("安装包 SHA-1 校验不匹配（文件可能传输受损），已自动清理，请重新点击下载".to_string());
+                }
+            }
+            verify_windows_official_signature(&verify_path, &allowed_signers)?;
+            Ok(())
         })
         .await
-        .map_err(|e| format!("安装线程异常: {}", e))?
+        .map_err(|e| format!("校验线程异常: {}", e))?;
+
+        if let Err(err) = verify_outcome {
+            emit_progress(&app, "fallback", 0, &err, true, false, true, false);
+            return Err(err);
+        }
+
+        emit_progress(
+            &app,
+            "installing",
+            93,
+            "正版签名校验通过！正在安装（若系统弹出管理员确认框，点「是」即可完成）...",
+            false,
+            false,
+            false,
+            false,
+        );
+
+        let install_path = dest_msix.clone();
+        let installed_ok = tokio::task::spawn_blocking(move || install_windows_msix_with_uac(&install_path))
+            .await
+            .map_err(|e| format!("安装线程异常: {}", e))??;
+
+        let detected = tokio::task::spawn_blocking(detect_codex_sync)
+            .await
+            .map_err(|e| format!("检测异常: {}", e))?;
+
+        // Strictly check `installed_ok` so a cancelled UAC or failed upgrade is NEVER misreported as success!
+        if installed_ok && detected.installed {
+            let _ = fs::remove_file(&dest_msix);
+            emit_progress(
+                &app,
+                "done",
+                100,
+                if upgrade_mode {
+                    "更新完成！微软官方最新版 Codex 已装好。"
+                } else {
+                    "安装完成！微软官方最新版 Codex 桌面端已就绪。"
+                },
+                true,
+                true,
+                false,
+                false,
+            );
+            Ok(detected)
+        } else {
+            // Keep cached .msix so retry or double-click doesn't re-download 694MB!
+            let _ = app
+                .opener()
+                .open_path(dest_msix.to_string_lossy().to_string(), None::<&str>);
+            let msg = "正版包已下载并校验完成，若未点管理员「是」可直接在弹出的安装框点「安装」（无需重新下载）。";
+            emit_progress(&app, "fallback", 95, msg, true, false, true, false);
+            Err(msg.to_string())
+        }
     }
 
     #[cfg(target_os = "macos")]
@@ -693,89 +807,109 @@ async fn install_codex_app(
         emit_progress(
             &app,
             "prepare",
-            10,
-            "正在快速探测官方高速通道（5 秒内无响应将自动切入离线导入）...",
+            8,
+            "正在直连官方高速通道下载最新版 Codex.dmg（支持断点续传）...",
             false,
             false,
             false,
             false,
         );
 
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(300))
-            .build()
-            .map_err(|e| format!("网络客户端初始化失败: {}", e))?;
+        let cache_dir = installer::downloads_cache_dir()?;
+        let dest_dmg = cache_dir.join("Codex_latest.dmg");
+        let app_prog = app.clone();
 
-        let resp = match client.get(MAC_OFFICIAL_DMG_URL).send().await {
-            Ok(r) if r.status().is_success() => r,
-            _ => {
-                let msg = "当前网络直连官方下载源超时，可点下方「找客服领国内离线包」后直接拖进窗口一键装入「应用程序」。";
-                emit_progress(&app, "fallback", 0, msg, true, false, true, false);
-                return Err(msg.to_string());
+        let dl_res = installer::download_file_resumable(
+            &remote_cfg.mac_dmg_url,
+            &dest_dmg,
+            None,
+            true,
+            my_gen,
+            move |st| {
+                let pct = if st.total > 0 {
+                    (10 + ((st.downloaded as f64 / st.total as f64) * 76.0) as u8).min(86)
+                } else {
+                    40
+                };
+                let done_mb = st.downloaded as f64 / (1024.0 * 1024.0);
+                let tot_mb = st.total as f64 / (1024.0 * 1024.0);
+                let rem_bytes = st.total.saturating_sub(st.downloaded);
+                let eta_txt = installer::format_eta_zh(rem_bytes, st.speed_mb_s);
+                let speed_txt = if st.speed_mb_s >= 0.05 {
+                    if eta_txt.is_empty() {
+                        format!(" · {:.1} MB/s", st.speed_mb_s)
+                    } else {
+                        format!(" · {:.1} MB/s · {}", st.speed_mb_s, eta_txt)
+                    }
+                } else {
+                    String::new()
+                };
+                emit_progress(
+                    &app_prog,
+                    "downloading",
+                    pct,
+                    &format!(
+                        "正在下载官方正版 Codex ({:.1} / {:.1} MB{})",
+                        done_mb, tot_mb, speed_txt
+                    ),
+                    false,
+                    false,
+                    false,
+                    false,
+                );
+            },
+        )
+        .await;
+
+        if let Err(err) = dl_res {
+            if installer::is_gen_cancelled(my_gen) {
+                emit_progress(&app, "cancelled", 0, "已取消下载（进度已保留）。", true, false, false, false);
+                return Err("已取消下载".to_string());
             }
-        };
-
-        let total_size = resp.content_length().unwrap_or(0);
-        let tmp_dmg = PathBuf::from("/tmp/nuviora_codex_latest.dmg");
-        let mut file =
-            fs::File::create(&tmp_dmg).map_err(|e| format!("创建临时下载文件失败: {}", e))?;
-        let mut downloaded: u64 = 0;
-        let mut stream = resp.bytes_stream();
-        let mut last_pct: u8 = 10;
-
-        while let Some(chunk_res) = stream.next().await {
-            let chunk = chunk_res.map_err(|e| format!("下载中断: {}", e))?;
-            use std::io::Write;
-            file.write_all(&chunk)
-                .map_err(|e| format!("写入临时文件失败: {}", e))?;
-            downloaded += chunk.len() as u64;
-            if total_size > 0 {
-                let pct = (10 + (downloaded * 75 / total_size)) as u8;
-                if pct > last_pct {
-                    last_pct = pct;
-                    let mb_done = downloaded as f64 / (1024.0 * 1024.0);
-                    let mb_total = total_size as f64 / (1024.0 * 1024.0);
-                    emit_progress(
-                        &app,
-                        "downloading",
-                        pct.min(85),
-                        &format!("正在高速下载最新版 ({:.1} / {:.1} MB)...", mb_done, mb_total),
-                        false,
-                        false,
-                        false,
-                        false,
-                    );
-                }
-            }
+            let msg = format!(
+                "当前网络直连官方源受限（{}），可在下方直接粘贴备用直链或拖入离线包安装。",
+                err
+            );
+            emit_progress(&app, "fallback", 0, &msg, true, false, true, false);
+            return Err(msg);
         }
-        drop(file);
 
         emit_progress(
             &app,
             "installing",
             90,
-            "下载完成，正在自动安装到「应用程序」...",
+            "下载完成，正在校验 OpenAI 官方签名并装入「应用程序」...",
             false,
             false,
             false,
             false,
         );
 
-        let res = install_mac_archive(&tmp_dmg);
-        let _ = fs::remove_file(&tmp_dmg);
-        if let Err(e) = res {
+        let mac_team_id = remote_cfg.mac_team_id.clone();
+        let install_res = tokio::task::spawn_blocking(move || {
+            let r = install_mac_archive(&dest_dmg, Some(&mac_team_id));
+            if r.is_ok() {
+                let _ = fs::remove_file(&dest_dmg);
+            }
+            r
+        })
+        .await
+        .map_err(|e| format!("安装线程异常: {}", e))?;
+
+        if let Err(e) = install_res {
             emit_progress(&app, "fallback", 0, &e, true, false, true, false);
             return Err(e);
         }
 
-        let detected = detect_codex_sync();
+        let detected = tokio::task::spawn_blocking(detect_codex_sync)
+            .await
+            .map_err(|e| format!("检测异常: {}", e))?;
         if detected.installed {
             emit_progress(
                 &app,
                 "done",
                 100,
-                "macOS 桌面端已自动安装完成！",
+                "macOS 官方最新版 Codex 已自动安装完成！",
                 true,
                 true,
                 false,
@@ -783,7 +917,7 @@ async fn install_codex_app(
             );
             Ok(detected)
         } else {
-            let msg = "安装未完成，请尝试拖入离线安装包或联系客服协助。";
+            let msg = "安装未完成，请尝试拖入离线安装包或联系顾问协助。";
             emit_progress(&app, "fallback", 0, msg, true, false, true, false);
             Err(msg.to_string())
         }
@@ -791,42 +925,356 @@ async fn install_codex_app(
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let _ = (app, upgrade_mode);
+        let _ = (app, upgrade_mode, my_gen);
         Err("当前系统暂不支持自动安装".to_string())
     }
 }
 
+#[tauri::command]
+async fn install_codex_from_url(
+    app: AppHandle,
+    url: String,
+) -> Result<CodexDetectResult, String> {
+    let clean_url = sanitize_single_line(&url);
+    if !(clean_url.starts_with("https://") || clean_url.starts_with("http://")) {
+        let msg = "请输入以 http:// 或 https:// 开头的安装包直链地址".to_string();
+        emit_progress(&app, "fallback", 0, &msg, true, false, true, false);
+        return Err(msg);
+    }
+    let task_guard = match installer::begin_install_task() {
+        Ok(g) => g,
+        Err(e) => {
+            emit_progress(&app, "fallback", 0, &e, true, false, false, false);
+            return Err(e);
+        }
+    };
+    let my_gen = task_guard.gen;
+    let remote_cfg = installer::fetch_remote_codex_config(my_gen).await;
+    let path_only = clean_url
+        .split('?')
+        .next()
+        .unwrap_or(&clean_url)
+        .split('#')
+        .next()
+        .unwrap_or(&clean_url)
+        .to_lowercase();
+
+    let ext = if cfg!(target_os = "windows") {
+        if path_only.ends_with(".msixbundle") {
+            "msixbundle"
+        } else if path_only.ends_with(".appx") {
+            "appx"
+        } else if path_only.ends_with(".exe") {
+            "exe"
+        } else {
+            "msix"
+        }
+    } else if path_only.ends_with(".zip") {
+        "zip"
+    } else {
+        "dmg"
+    };
+
+    let cache_dir = match installer::downloads_cache_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            emit_progress(&app, "fallback", 0, &e, true, false, true, false);
+            return Err(e);
+        }
+    };
+    // Per-URL hash prevents cross-URL .part splicing corruption!
+    let url_hash = vault::fnv1a_hex(&clean_url);
+    let dest_file = cache_dir.join(format!("codex_url_{}.{}", url_hash, ext));
+
+    emit_progress(
+        &app,
+        "downloading",
+        10,
+        "正在连接所填直链地址高速下载安装包（支持断点续传）...",
+        false,
+        false,
+        false,
+        false,
+    );
+
+    let app_prog = app.clone();
+    if let Err(err) = installer::download_file_resumable(
+        &clean_url,
+        &dest_file,
+        None,
+        true,
+        my_gen,
+        move |st| {
+            let pct = if st.total > 0 {
+                (10 + ((st.downloaded as f64 / st.total as f64) * 76.0) as u8).min(86)
+            } else {
+                45
+            };
+            let done_mb = st.downloaded as f64 / (1024.0 * 1024.0);
+            let tot_mb = st.total as f64 / (1024.0 * 1024.0);
+            let speed_txt = if st.speed_mb_s >= 0.05 {
+                format!(" · {:.1} MB/s", st.speed_mb_s)
+            } else {
+                String::new()
+            };
+            let size_txt = if st.total > 0 {
+                format!("{:.1} / {:.1} MB", done_mb, tot_mb)
+            } else {
+                format!("{:.1} MB", done_mb)
+            };
+            emit_progress(
+                &app_prog,
+                "downloading",
+                pct,
+                &format!("正在下载离线安装包 ({}{})...", size_txt, speed_txt),
+                false,
+                false,
+                false,
+                false,
+            );
+        },
+    )
+    .await
+    {
+        let stage = if installer::is_gen_cancelled(my_gen) {
+            "cancelled"
+        } else {
+            "fallback"
+        };
+        emit_progress(
+            &app,
+            stage,
+            0,
+            &err,
+            true,
+            false,
+            stage == "fallback",
+            false,
+        );
+        return Err(err);
+    }
+
+    emit_progress(
+        &app,
+        "verifying",
+        89,
+        "下载完成！正在强制校验 OpenAI 官方数字签名（防止第三方文件篡改）...",
+        false,
+        false,
+        false,
+        false,
+    );
+
+    #[cfg(target_os = "windows")]
+    {
+        let p_check = dest_file.clone();
+        let allowed_signers = remote_cfg.win_allowed_signers.clone();
+        let sig_res = tokio::task::spawn_blocking(move || {
+            verify_windows_official_signature(&p_check, &allowed_signers)
+        })
+            .await
+            .map_err(|e| format!("签名校验异常: {}", e))?;
+        if let Err(e) = sig_res {
+            let _ = fs::remove_file(&dest_file);
+            emit_progress(&app, "fallback", 0, &e, true, false, true, false);
+            return Err(e);
+        }
+
+        emit_progress(
+            &app,
+            "installing",
+            93,
+            "OpenAI 官方数字签名校验通过！正在自动安装（遇管理员确认框请点「是」）...",
+            false,
+            false,
+            false,
+            false,
+        );
+
+        let p_inst = dest_file.clone();
+        let ok = if ext == "exe" {
+            let _ = app
+                .opener()
+                .open_path(p_inst.to_string_lossy().to_string(), None::<&str>);
+            false
+        } else {
+            match tokio::task::spawn_blocking(move || install_windows_msix_with_uac(&p_inst))
+                .await
+                .map_err(|e| format!("安装异常: {}", e))
+            {
+                Ok(Ok(v)) => v,
+                Ok(Err(e)) | Err(e) => {
+                    emit_progress(&app, "fallback", 0, &e, true, false, true, false);
+                    return Err(e);
+                }
+            }
+        };
+
+        let detected = tokio::task::spawn_blocking(detect_codex_sync)
+            .await
+            .map_err(|e| format!("检测异常: {}", e))?;
+        if ok && detected.installed {
+            let _ = fs::remove_file(&dest_file);
+            emit_progress(
+                &app,
+                "done",
+                100,
+                "正版安装包已校验并安装完成！",
+                true,
+                true,
+                false,
+                false,
+            );
+            Ok(detected)
+        } else {
+            let msg = "正版安装包已校验完成，如弹出系统安装框请点「安装」后点击刷新。";
+            emit_progress(&app, "done", 96, msg, true, false, true, false);
+            Ok(detected)
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let p_inst = dest_file.clone();
+        let mac_team_id = remote_cfg.mac_team_id.clone();
+        let res = tokio::task::spawn_blocking(move || {
+            let r = install_mac_archive(&p_inst, Some(&mac_team_id));
+            if r.is_ok() {
+                let _ = fs::remove_file(&p_inst);
+            }
+            r
+        })
+        .await
+        .map_err(|e| format!("安装异常: {}", e))?;
+        if let Err(e) = res {
+            emit_progress(&app, "fallback", 0, &e, true, false, true, false);
+            return Err(e);
+        }
+        let detected = tokio::task::spawn_blocking(detect_codex_sync)
+            .await
+            .map_err(|e| format!("检测异常: {}", e))?;
+        emit_progress(
+            &app,
+            "done",
+            100,
+            "OpenAI 官方签名校验通过，已安装至「应用程序」！",
+            true,
+            detected.installed,
+            !detected.installed,
+            false,
+        );
+        Ok(detected)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = dest_file;
+        Err("当前系统暂不支持此操作".to_string())
+    }
+}
+
 #[cfg(target_os = "macos")]
-fn install_mac_archive(path: &Path) -> Result<(), String> {
+fn verify_mac_openai_codesign(app_path: &Path, expected_team_id: &str) -> Result<(), String> {
+    let out = silent_command("codesign")
+        .args(["-dvv", &app_path.to_string_lossy()])
+        .output()
+        .map_err(|e| format!("调用 codesign 校验签名失败: {}", e))?;
+    if !out.status.success() {
+        return Err("安全拦截：该应用无有效 Apple 代码签名，已拒绝安装".to_string());
+    }
+    let info = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let expected_line = format!("TeamIdentifier={}", expected_team_id);
+    let has_openai_team = info
+        .lines()
+        .any(|line| line.trim() == expected_line);
+    if !has_openai_team {
+        return Err("安全拦截：该安装包非 OpenAI 官方 Apple 开发者签名（TeamIdentifier 不匹配），已拒绝安装".to_string());
+    }
+    let req_expr = format!(
+        "anchor apple generic and certificate leaf[subject.OU] = \"{}\"",
+        expected_team_id
+    );
+    let verify = silent_command("codesign")
+        .args([
+            "--verify",
+            "--deep",
+            "--strict",
+            "-R",
+            &req_expr,
+            &app_path.to_string_lossy(),
+        ])
+        .status()
+        .map_err(|e| format!("校验应用签名链失败: {}", e))?;
+    if !verify.success() {
+        return Err("安全拦截：安装包 Apple 签名链完整性校验未通过（可能被篡改或为自签名）".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn install_mac_archive(path: &Path, required_team_id: Option<&str>) -> Result<(), String> {
     let lower = path.to_string_lossy().to_lowercase();
     if lower.ends_with(".dmg") {
-        let out = silent_command("hdiutil")
-            .args(["attach", &path.to_string_lossy(), "-nobrowse", "-quiet"])
+        // Attach specifically THIS dmg and parse its exact mountpoint (never scan all /Volumes/*!)
+        let attach_script = format!(
+            "yes | hdiutil attach '{}' -nobrowse -readonly | grep -o '/Volumes/.*' | tail -n 1",
+            path.to_string_lossy().replace('\'', "'\\''")
+        );
+        let out = silent_command("bash")
+            .args(["-c", &attach_script])
             .output()
             .map_err(|e| format!("挂载 DMG 失败: {}", e))?;
-        if !out.status.success() {
-            return Err("无法自动挂载 DMG（可能包含许可协议弹窗），请双击手动拖入应用程序".to_string());
+        let vol = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !out.status.success() || !vol.starts_with("/Volumes/") {
+            return Err("无法自动挂载 DMG，请双击手动拖入「应用程序」".to_string());
         }
-        // Inspect mounted volumes for Codex.app or ChatGPT.app
-        let script = r#"
-for vol in /Volumes/*; do
-  APP_SRC=$(find "$vol" -maxdepth 2 -name "*.app" \( -iname "*Codex*" -o -iname "*ChatGPT*" \) 2>/dev/null | head -n 1)
-  if [ -n "$APP_SRC" ]; then
-    APP_NAME=$(basename "$APP_SRC")
-    rm -rf "/Applications/$APP_NAME"
-    cp -R "$APP_SRC" "/Applications/$APP_NAME"
-    hdiutil detach "$vol" -quiet || true
-    echo "INSTALLED"
-    exit 0
-  fi
-done
-"#;
-        let cp_out = silent_command("bash")
-            .args(["-c", script])
+
+        let detach_vol = |v: &str| {
+            let _ = silent_command("hdiutil")
+                .args(["detach", v, "-quiet"])
+                .status();
+        };
+
+        let find_script = format!(
+            "find '{}' -maxdepth 2 -name '*.app' \\( -iname '*Codex*' -o -iname '*ChatGPT*' \\) 2>/dev/null | head -n 1",
+            vol.replace('\'', "'\\''")
+        );
+        let find_out = silent_command("bash")
+            .args(["-c", &find_script])
             .output()
-            .map_err(|e| format!("复制应用失败: {}", e))?;
-        if !String::from_utf8_lossy(&cp_out.stdout).contains("INSTALLED") {
-            return Err("未在安装包内找到桌面端应用，请手动打开安装".to_string());
+            .map_err(|e| {
+                detach_vol(&vol);
+                format!("查找应用失败: {}", e)
+            })?;
+        let app_src = String::from_utf8_lossy(&find_out.stdout).trim().to_string();
+        if app_src.is_empty() {
+            detach_vol(&vol);
+            return Err("未在安装包内找到 Codex/ChatGPT 应用，请手动打开安装".to_string());
+        }
+        if let Some(tid) = required_team_id {
+            if let Err(e) = verify_mac_openai_codesign(Path::new(&app_src), tid) {
+                detach_vol(&vol);
+                return Err(e);
+            }
+        }
+        let cp_script = format!(
+            "APP_NAME=$(basename '{src}'); rm -rf \"/Applications/$APP_NAME\" && cp -R '{src}' \"/Applications/$APP_NAME\" && echo INSTALLED",
+            src = app_src.replace('\'', "'\\''")
+        );
+        let cp_out = silent_command("bash")
+            .args(["-c", &cp_script])
+            .output()
+            .map_err(|e| {
+                detach_vol(&vol);
+                format!("复制应用失败: {}", e)
+            })?;
+        detach_vol(&vol);
+        if !cp_out.status.success() || !String::from_utf8_lossy(&cp_out.stdout).contains("INSTALLED") {
+            return Err("复制应用到「应用程序」失败，请手动打开安装".to_string());
         }
         Ok(())
     } else if lower.ends_with(".zip") {
@@ -847,25 +1295,36 @@ done
             let _ = fs::remove_dir_all(&tmp_dir);
             return Err("解压安装包失败，请检查文件是否下载完整".to_string());
         }
-        let script = format!(
-            r#"
-APP_SRC=$(find "{}" -maxdepth 3 -name "*.app" | head -n 1)
-if [ -n "$APP_SRC" ]; then
-  APP_NAME=$(basename "$APP_SRC")
-  rm -rf "/Applications/$APP_NAME"
-  cp -R "$APP_SRC" "/Applications/$APP_NAME"
-  echo "INSTALLED"
-fi
-"#,
-            tmp_dir.to_string_lossy()
+        let find_script = format!(
+            "find '{}' -maxdepth 3 -name '*.app' \\( -iname '*Codex*' -o -iname '*ChatGPT*' \\) | head -n 1",
+            tmp_dir.to_string_lossy().replace('\'', "'\\''")
+        );
+        let find_out = silent_command("bash")
+            .args(["-c", &find_script])
+            .output()
+            .map_err(|e| format!("查找应用失败: {}", e))?;
+        let app_src = String::from_utf8_lossy(&find_out.stdout).trim().to_string();
+        if app_src.is_empty() {
+            let _ = fs::remove_dir_all(&tmp_dir);
+            return Err("压缩包内未找到 Codex/ChatGPT 应用程序".to_string());
+        }
+        if let Some(tid) = required_team_id {
+            if let Err(e) = verify_mac_openai_codesign(Path::new(&app_src), tid) {
+                let _ = fs::remove_dir_all(&tmp_dir);
+                return Err(e);
+            }
+        }
+        let cp_script = format!(
+            "APP_NAME=$(basename '{src}'); rm -rf \"/Applications/$APP_NAME\" && cp -R '{src}' \"/Applications/$APP_NAME\" && echo INSTALLED",
+            src = app_src.replace('\'', "'\\''")
         );
         let cp_out = silent_command("bash")
-            .args(["-c", &script])
+            .args(["-c", &cp_script])
             .output()
             .map_err(|e| format!("安装应用失败: {}", e))?;
         let _ = fs::remove_dir_all(&tmp_dir);
-        if !String::from_utf8_lossy(&cp_out.stdout).contains("INSTALLED") {
-            return Err("压缩包内未找到 .app 应用程序".to_string());
+        if !cp_out.status.success() || !String::from_utf8_lossy(&cp_out.stdout).contains("INSTALLED") {
+            return Err("复制应用到「应用程序」失败".to_string());
         }
         Ok(())
     } else {
@@ -975,16 +1434,28 @@ async fn install_local_package_path(
 ) -> Result<CodexDetectResult, String> {
     let p = PathBuf::from(file_path.trim());
     if !p.exists() {
-        return Err("找不到所选安装包文件，请确认文件未被移动或删除".to_string());
+        let msg = "找不到所选安装包文件，请确认文件未被移动或删除".to_string();
+        emit_progress(&app, "fallback", 0, &msg, true, false, true, false);
+        return Err(msg);
     }
 
+    let task_guard = match installer::begin_install_task() {
+        Ok(g) => g,
+        Err(e) => {
+            emit_progress(&app, "fallback", 0, &e, true, false, false, false);
+            return Err(e);
+        }
+    };
+    let my_gen = task_guard.gen;
+    let remote_cfg = installer::fetch_remote_codex_config(my_gen).await;
+
     let app_clone = app.clone();
-    tokio::task::spawn_blocking(move || -> Result<CodexDetectResult, String> {
+    let res = tokio::task::spawn_blocking(move || -> Result<CodexDetectResult, String> {
         emit_progress(
             &app_clone,
-            "installing",
-            35,
-            "正在安装本地离线包，请稍候...",
+            "verifying",
+            20,
+            "正在强制校验本地离线包的 OpenAI 官方数字签名（防止第三方篡改）...",
             false,
             false,
             false,
@@ -993,22 +1464,41 @@ async fn install_local_package_path(
 
         #[cfg(target_os = "windows")]
         {
+            if let Err(e) =
+                verify_windows_official_signature(&p, &remote_cfg.win_allowed_signers)
+            {
+                emit_progress(&app_clone, "fallback", 0, &e, true, false, true, false);
+                return Err(e);
+            }
+
             let lower = p.to_string_lossy().to_lowercase();
             if lower.ends_with(".msix") || lower.ends_with(".msixbundle") || lower.ends_with(".appx")
             {
-                let escaped = p.to_string_lossy().replace('\'', "''");
-                let status = silent_command("powershell.exe")
-                    .args([
-                        "-NoProfile",
-                        "-Command",
-                        &format!("Add-AppxPackage -Path '{}'", escaped),
-                    ])
-                    .status()
-                    .map_err(|e| format!("安装离线包失败: {}", e))?;
-                if !status.success() {
+                emit_progress(
+                    &app_clone,
+                    "installing",
+                    50,
+                    "OpenAI 官方签名校验通过！正在安装离线安装包（若弹出管理员确认框，点「是」即可完成）...",
+                    false,
+                    false,
+                    false,
+                    false,
+                );
+                let ok = install_windows_msix_with_uac(&p).unwrap_or(false);
+                if !ok {
                     let _ = app_clone.opener().open_path(p.to_string_lossy().to_string(), None::<&str>);
                 }
             } else {
+                emit_progress(
+                    &app_clone,
+                    "installing",
+                    50,
+                    "OpenAI 官方签名校验通过！正在启动离线安装程序...",
+                    false,
+                    false,
+                    false,
+                    false,
+                );
                 let _ = app_clone.opener().open_path(p.to_string_lossy().to_string(), None::<&str>);
             }
 
@@ -1020,7 +1510,7 @@ async fn install_local_package_path(
                         &app_clone,
                         "done",
                         100,
-                        "离线安装包已成功装入本机！",
+                        "正版离线安装包已校验并成功装入本机！",
                         true,
                         true,
                         false,
@@ -1048,9 +1538,9 @@ async fn install_local_package_path(
                 "done",
                 100,
                 if detected.installed {
-                    "离线安装包已安装完成！"
+                    "正版离线安装包已校验并安装完成！"
                 } else {
-                    "已拉起系统安装界面，完成安装后点击刷新状态即可。"
+                    "已验签并拉起系统安装界面，完成安装后点击刷新状态即可。"
                 },
                 true,
                 detected.installed,
@@ -1062,14 +1552,27 @@ async fn install_local_package_path(
 
         #[cfg(target_os = "macos")]
         {
-            install_mac_archive(&p)?;
+            emit_progress(
+                &app_clone,
+                "installing",
+                45,
+                "正在挂载安装包并强制校验 Apple / OpenAI 官方代码签名...",
+                false,
+                false,
+                false,
+                false,
+            );
+            if let Err(e) = install_mac_archive(&p, Some(&remote_cfg.mac_team_id)) {
+                emit_progress(&app_clone, "fallback", 0, &e, true, false, true, false);
+                return Err(e);
+            }
             let detected = detect_codex_sync();
             emit_progress(
                 &app_clone,
                 "done",
                 100,
                 if detected.installed {
-                    "macOS 桌面端已自动装入「应用程序」！"
+                    "OpenAI 官方签名校验通过，macOS 桌面端已自动装入「应用程序」！"
                 } else {
                     "已处理安装包，请点击刷新检测状态。"
                 },
@@ -1083,11 +1586,14 @@ async fn install_local_package_path(
 
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
+            let _ = &remote_cfg;
             Err("暂不支持此系统".to_string())
         }
     })
     .await
-    .map_err(|e| format!("离线安装任务异常: {}", e))?
+    .map_err(|e| format!("离线安装任务异常: {}", e))?;
+    drop(task_guard);
+    res
 }
 
 // ============================================================================
@@ -2103,19 +2609,109 @@ fn uninstall_skill(skill_id: String) -> Result<(), String> {
     Ok(())
 }
 
+fn parse_skill_md_meta(id: &str, content: &str) -> (String, String) {
+    let mut name = id.to_string();
+    let mut desc = String::new();
+    let trimmed = content.trim_start();
+    if let Some(rest) = trimmed.strip_prefix("---") {
+        if let Some(end_idx) = rest.find("\n---") {
+            let fm = &rest[..end_idx];
+            for line in fm.lines() {
+                let l = line.trim();
+                if let Some(v) = l.strip_prefix("name:") {
+                    let clean = v.trim().trim_matches('"').trim_matches('\'');
+                    if !clean.is_empty() {
+                        name = clean.to_string();
+                    }
+                } else if let Some(v) = l.strip_prefix("description:") {
+                    let clean = v.trim().trim_matches('"').trim_matches('\'');
+                    if !clean.is_empty() {
+                        desc = clean.to_string();
+                    }
+                }
+            }
+        }
+    }
+    if desc.is_empty() {
+        for line in content.lines() {
+            let l = line.trim();
+            if l.is_empty() || l.starts_with("---") || l.starts_with('#') {
+                continue;
+            }
+            desc = l.chars().take(110).collect();
+            break;
+        }
+    }
+    if desc.is_empty() {
+        desc = "已安装到本地 Codex 技能目录，在对话中直接输入技能名称即可触发".to_string();
+    }
+    (name, desc)
+}
+
+#[tauri::command]
+fn list_local_installed_skills() -> Result<Vec<LocalInstalledSkill>, String> {
+    let dir = codex_skills_dir()?;
+    if !dir.exists() {
+        return Ok(vec![]);
+    }
+    let curated_ids: std::collections::HashSet<String> =
+        serde_json::from_str::<SkillCatalogFile>(EMBEDDED_CATALOG_JSON)
+            .map(|c| c.skills.into_iter().map(|s| s.id).collect())
+            .unwrap_or_default();
+
+    let mut out = Vec::new();
+    if let Ok(entries) = fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let Some(id) = path.file_name().and_then(|n| n.to_str()).map(|s| s.to_string()) else {
+                continue;
+            };
+            if id.starts_with('.') {
+                continue;
+            }
+            let skill_md = path.join("SKILL.md");
+            if !skill_md.exists() {
+                continue;
+            }
+            let content = fs::read_to_string(&skill_md).unwrap_or_default();
+            let (name, description) = parse_skill_md_meta(&id, &content);
+            out.push(LocalInstalledSkill {
+                is_curated: curated_ids.contains(&id),
+                id,
+                name,
+                description,
+                path: path.to_string_lossy().to_string(),
+            });
+        }
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(out)
+}
+
 #[tauri::command]
 async fn search_skillhub(
     keyword: Option<String>,
     category: Option<String>,
     page: Option<u32>,
+    page_size: Option<u32>,
+    sort_by: Option<String>,
 ) -> Result<SkillHubSearchResponse, String> {
     let kw = keyword.unwrap_or_default().trim().to_string();
     let cat = category.unwrap_or_default().trim().to_string();
     let pg = page.unwrap_or(1).max(1);
+    let ps = page_size.unwrap_or(24).clamp(12, 48);
+    let sort = match sort_by.as_deref().unwrap_or("downloads") {
+        "stars" => "stars",
+        "updatedAt" | "newest" => "updatedAt",
+        _ => "downloads",
+    };
 
     let mut url = format!(
-        "{}/api/skills?sortBy=downloads&order=desc&page={}&pageSize=12",
-        SKILLHUB_API_BASE, pg
+        "{}/api/skills?sortBy={}&order=desc&page={}&pageSize={}",
+        SKILLHUB_API_BASE, sort, pg, ps
     );
     if !kw.is_empty() {
         url.push_str(&format!("&keyword={}", urlencoding::encode(&kw)));
@@ -2125,8 +2721,8 @@ async fn search_skillhub(
     }
 
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(7))
-        .user_agent("Nuviora-Hub/1.3.0")
+        .timeout(Duration::from_secs(9))
+        .user_agent("Nuviora-Hub/1.4.0")
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -2136,6 +2732,9 @@ async fn search_skillhub(
             return Ok(SkillHubSearchResponse {
                 ok: false,
                 total: 0,
+                page: pg,
+                page_size: ps,
+                has_more: false,
                 items: vec![],
                 error: Some(format!("SkillHub 服务暂不可用 (HTTP {})", r.status().as_u16())),
             });
@@ -2144,6 +2743,9 @@ async fn search_skillhub(
             return Ok(SkillHubSearchResponse {
                 ok: false,
                 total: 0,
+                page: pg,
+                page_size: ps,
+                has_more: false,
                 items: vec![],
                 error: Some("连接 SkillHub 超时，请稍后重试（不影响使用「诺维严选」）".to_string()),
             });
@@ -2156,6 +2758,9 @@ async fn search_skillhub(
             return Ok(SkillHubSearchResponse {
                 ok: false,
                 total: 0,
+                page: pg,
+                page_size: ps,
+                has_more: false,
                 items: vec![],
                 error: Some("解析 SkillHub 数据异常".to_string()),
             });
@@ -2241,9 +2846,13 @@ async fn search_skillhub(
         }
     }
 
+    let has_more = ((pg as u64) * (ps as u64)) < total && !items.is_empty();
     Ok(SkillHubSearchResponse {
         ok: true,
         total,
+        page: pg,
+        page_size: ps,
+        has_more,
         items,
         error: None,
     })
@@ -2397,7 +3006,7 @@ async fn install_skillhub_skill(
     );
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
-        .user_agent("Nuviora-Hub/1.3.0")
+        .user_agent("Nuviora-Hub/1.4.0")
         .build()
         .map_err(|e| format!("网络初始化失败: {}", e))?;
 
@@ -2526,7 +3135,7 @@ async fn check_toolbox_update() -> Result<ToolboxUpdateInfo, String> {
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
-        .user_agent("Nuviora-Hub/1.3.0")
+        .user_agent("Nuviora-Hub/1.4.0")
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -2572,6 +3181,8 @@ pub fn run() {
             get_system_info,
             detect_codex_app,
             install_codex_app,
+            cancel_codex_install,
+            install_codex_from_url,
             scan_local_installers,
             pick_local_package_file,
             install_local_package_path,
@@ -2590,6 +3201,7 @@ pub fn run() {
             save_key_profile,
             delete_key_profile,
             fetch_skill_catalog,
+            list_local_installed_skills,
             install_skill,
             uninstall_skill,
             search_skillhub,

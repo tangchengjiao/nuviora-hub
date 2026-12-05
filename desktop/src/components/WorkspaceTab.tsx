@@ -26,10 +26,10 @@ import {
   Settings2,
   ShieldCheck,
   Sparkles,
-  Store,
   Trash2,
   Upload,
   UserCheck,
+  X,
 } from "lucide-react";
 import type {
   AccountKind,
@@ -45,11 +45,13 @@ import type {
 } from "../types";
 import {
   applyAndLaunch,
+  cancelCodexInstall,
   installCodexApp,
+  installCodexFromUrl,
   installLocalPackagePath,
+  installSkill,
   listenFileDrop,
   listenInstallProgress,
-  openExternalUrl,
   pickLocalPackageFile,
   scanLocalInstallers,
   verifyApiKey,
@@ -73,6 +75,41 @@ const DEFAULT_MODELS = [
   "gpt-6-astra",
   "gpt-5.6-sol",
   "codex-auto-review",
+];
+
+const AHA_SCENARIOS = [
+  {
+    id: "ecommerce-product-studio",
+    tag: "电商卖货",
+    title: "电商棚拍主图",
+    filePath: "catalog/skills/ecommerce-product-studio/SKILL.md",
+    prompt:
+      "用 ecommerce-product-studio 技能，帮我为我的产品规划 4 套高转化商业棚拍主图方案，并写 3 条 30 秒带货口播脚本",
+  },
+  {
+    id: "viral-content-repurposer",
+    tag: "自媒体起号",
+    title: "爆款文案拆解",
+    filePath: "catalog/skills/viral-content-repurposer/SKILL.md",
+    prompt:
+      "用 viral-content-repurposer 技能，帮我把一个热门行业选题一鱼多吃，生成小红书爆款图文 + 抖音分镜脚本 + 封面标题",
+  },
+  {
+    id: "data-excel-analyst",
+    tag: "效率办公",
+    title: "Excel 小白算表",
+    filePath: "catalog/skills/data-excel-analyst/SKILL.md",
+    prompt:
+      "用 data-excel-analyst 技能，我马上发你一份销售/账单表，帮我自动算毛利、ROI 并挑出最赚钱和亏损的异常项",
+  },
+  {
+    id: "ppt-deck-architect",
+    tag: "商业汇报",
+    title: "周报 / PPT 大纲",
+    filePath: "catalog/skills/ppt-deck-architect/SKILL.md",
+    prompt:
+      "用 ppt-deck-architect 技能，帮我把接下来的汇报主题拆成 12 页逻辑清晰的 PPT 逐页大纲、配图建议和演讲口播词",
+  },
 ];
 
 function maskKey(k: string): string {
@@ -114,6 +151,7 @@ interface WorkspaceTabProps {
   onRefreshDetect: () => Promise<void>;
   onRefreshUsage: (base?: string, key?: string) => Promise<void>;
   onRefreshVault: () => Promise<void>;
+  onRefreshSkills: () => Promise<void>;
   onConfigSaved: (params: {
     baseUrl: string;
     apiKey: string;
@@ -170,6 +208,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   portalUrl,
   onRefreshDetect,
   onRefreshUsage,
+  onRefreshSkills,
   onConfigSaved,
   onLaunchCodex,
   onRestartCodex,
@@ -183,7 +222,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
 }) => {
   const isReady =
     !!codexState?.installed &&
-    (activeMode === "official" || activeKey.trim().length > 8);
+    (activeMode === "official" || activeKey.trim().length > 0);
 
   // Local editable form state
   const [apiKey, setApiKey] = useState(activeKey);
@@ -208,7 +247,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState<InstallProgressEvent | null>(null);
   const [showFallback, setShowFallback] = useState(false);
-  const [regionHint, setRegionHint] = useState(false);
+  const [directUrl, setDirectUrl] = useState("");
   const [scanning, setScanning] = useState(false);
   const [localCandidates, setLocalCandidates] = useState<
     LocalInstallerCandidate[]
@@ -223,6 +262,14 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   const [addModalInitialKind, setAddModalInitialKind] =
     useState<AccountKind>("nuviora");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [ahaBusyId, setAhaBusyId] = useState<string | null>(null);
+  const [ahaDismissed, setAhaDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("nuviora_aha_dismissed_v1") === "1";
+    } catch {
+      return false;
+    }
+  });
 
   const debounceRef = useRef<number | null>(null);
   const verifySeqRef = useRef<number>(0);
@@ -250,7 +297,6 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     listenInstallProgress((evt) => {
       setProgress(evt);
       if (evt.fallback_needed) setShowFallback(true);
-      if (evt.region_hint) setRegionHint(true);
       if (evt.done) {
         setInstalling(false);
         if (evt.success) onRefreshDetect();
@@ -344,13 +390,14 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   const handleInstallOfficial = async (isUpgrade = false) => {
     setInstalling(true);
     setShowFallback(false);
-    setRegionHint(false);
     setProgress({
       stage: "prepare",
-      percent: 10,
-      message: isUpgrade
-        ? "正在通过官方源检查最新 Codex 桌面端..."
-        : "正在通过官方源原地下载并安装最新 Codex 桌面端...",
+      percent: 6,
+      message: isWin
+        ? isUpgrade
+          ? "正在直连微软国内高速节点检查最新版 Codex..."
+          : "正在直连微软国内高速节点获取官方正版 Codex（免代理、免跳商店）..."
+        : "正在直连官方高速通道下载最新版 Codex...",
       done: false,
       success: false,
       fallback_needed: false,
@@ -362,13 +409,58 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       if (detected.installed) {
         onNotify(
           isUpgrade
-            ? "Codex 桌面端已更新至最新版！"
-            : "官方 Codex 桌面端安装成功！",
+            ? "Codex 桌面端已更新至官方最新版！"
+            : "官方正版 Codex 桌面端安装成功！",
           "success"
         );
       }
     } catch (err) {
-      setShowFallback(true);
+      const msg = String(err);
+      if (!msg.includes("已取消")) {
+        setShowFallback(true);
+      }
+      onNotify(msg, msg.includes("已取消") ? "info" : "error");
+    } finally {
+      setInstalling(false);
+    }
+  };
+
+  const handleCancelInstall = async () => {
+    await cancelCodexInstall();
+    onNotify("正在取消下载（已下进度将自动保留支持断点续传）", "info");
+  };
+
+  const handleInstallFromDirectUrl = async () => {
+    const u = directUrl.trim();
+    if (!u) {
+      onNotify("请先粘贴安装包直链地址（http:// 或 https://）", "error");
+      return;
+    }
+    setInstalling(true);
+    setProgress({
+      stage: "downloading",
+      percent: 8,
+      message: "正在连接所填直链下载安装包并校验官方数字签名...",
+      done: false,
+      success: false,
+      fallback_needed: false,
+      region_hint: false,
+    });
+    try {
+      const detected = await installCodexFromUrl(u);
+      await onRefreshDetect();
+      if (detected.installed) {
+        setDirectUrl("");
+        setShowFallback(false);
+        onNotify("官方签名校验通过，Codex 已安装完成！", "success");
+      } else {
+        onNotify(
+          "已通过官方签名校验并启动安装程序，请按屏幕提示完成安装后点击刷新。",
+          "info"
+        );
+      }
+    } catch (err) {
+      setProgress(null);
       onNotify(String(err), "error");
     } finally {
       setInstalling(false);
@@ -419,6 +511,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         onNotify("离线安装包已成功装入本机！", "success");
       }
     } catch (err) {
+      setProgress(null);
       onNotify(String(err), "error");
     } finally {
       setInstalling(false);
@@ -478,6 +571,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         return model;
       })();
 
+      const curProfile = profiles.find((p) => p.id === activeProfileId);
       const res = await applyAndLaunch({
         baseUrl,
         apiKey: cleanKey,
@@ -486,6 +580,8 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         shouldLaunch: shouldOpenCodex,
         shouldRestart: shouldOpenCodex && !!codexState?.running,
         label: autoLabel,
+        providerName: curProfile?.relay?.provider_name,
+        providerId: curProfile?.relay?.provider_id,
         models: verified?.models?.length ? verified.models : models,
       });
 
@@ -517,6 +613,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   const handleQuickModelChange = async (newModel: string) => {
     setModel(newModel);
     if (activeMode === "official" || !activeKey.trim()) return;
+    const curProfile = profiles.find((p) => p.id === activeProfileId);
     try {
       await applyAndLaunch({
         baseUrl: activeBaseUrl,
@@ -524,6 +621,8 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         model: newModel,
         enableFeatures,
         shouldLaunch: false,
+        providerName: curProfile?.relay?.provider_name,
+        providerId: curProfile?.relay?.provider_id,
         models: availableModels,
       });
       await onConfigSaved({
@@ -531,8 +630,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         apiKey: activeKey,
         model: newModel,
         enableFeatures,
-        label:
-          profiles.find((p) => p.id === activeProfileId)?.label || "当前配置",
+        label: curProfile?.label || "当前配置",
         verifyResult: null,
       });
       onNotify(
@@ -575,6 +673,44 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     }
   };
 
+  const handleDismissAha = () => {
+    setAhaDismissed(true);
+    try {
+      window.localStorage.setItem("nuviora_aha_dismissed_v1", "1");
+    } catch {
+      // ignore
+    }
+  };
+
+  // 30-second Aha-Moment loop: install skill + copy battle-tested prompt + launch Codex in 1 click!
+  const handleRunAhaScenario = async (
+    sc: (typeof AHA_SCENARIOS)[number]
+  ) => {
+    setAhaBusyId(sc.id);
+    try {
+      const alreadyInstalled = installedSkills.some((s) => s.id === sc.id);
+      if (!alreadyInstalled) {
+        await installSkill(sc.id, sc.filePath);
+        await onRefreshSkills();
+      }
+      const pasteShortcut = isWin ? "Ctrl+V" : "Cmd+V";
+      try {
+        await navigator.clipboard.writeText(sc.prompt);
+      } catch {
+        // ignore clipboard denial in headless preview
+      }
+      await onLaunchCodex();
+      onNotify(
+        `已装好「${sc.title}」并复制实战指令，在 Codex 输入框按 ${pasteShortcut} 回车即可看到效果！`,
+        "success"
+      );
+    } catch (err) {
+      onNotify(String(err), "error");
+    } finally {
+      setAhaBusyId(null);
+    }
+  };
+
   const availableModels =
     localVerifyRes?.ok && localVerifyRes.models.length > 0
       ? localVerifyRes.models
@@ -611,7 +747,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
             <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
             <span>正在检测本机 Codex 桌面端安装状态...</span>
           </div>
-        ) : codexState?.installed && !installing ? (
+        ) : codexState?.installed && !installing && !showFallback ? (
           <div className="px-4 py-3 flex items-center justify-between gap-2 bg-emerald-50/70">
             <div className="flex items-center gap-2.5 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -653,8 +789,8 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {isWin
-                      ? "优先通过微软商店正版直装，无需跳网页；若受地区/网络限制，支持扫描或拖入离线包。"
-                      : "5 秒探测官方直连通道；若国内受限可领离线包后拖入本窗口自动安装。"}
+                      ? "直连微软官方国内高速边缘节点下载正版签名包（免代理、免跳微软商店、支持断点续传）。"
+                      : "直连官方高速通道下载安装（支持断点续传、粘贴直链或拖入离线包自动验签安装）。"}
                   </p>
                 </div>
               </div>
@@ -671,19 +807,31 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
 
             {installing || (progress && !progress.done) ? (
               <div className="mt-3 rounded-xl bg-blue-50/70 border border-blue-100 p-3">
-                <div className="flex items-center justify-between text-xs font-semibold text-blue-900 mb-1.5">
-                  <span className="flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                    {progress?.message || "正在安装中..."}
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold text-blue-900 mb-1.5">
+                  <span className="flex items-center gap-1.5 min-w-0 truncate">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
+                    <span className="truncate">
+                      {progress?.message || "正在高速下载中..."}
+                    </span>
                   </span>
-                  <span className="font-mono text-blue-700">
-                    {progress?.percent ?? 15}%
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-blue-700">
+                      {progress?.percent ?? 10}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCancelInstall}
+                      className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-white/90 hover:bg-white border border-blue-200 text-[11px] font-semibold text-slate-600 hover:text-rose-600"
+                    >
+                      <X className="w-3 h-3" />
+                      取消
+                    </button>
+                  </div>
                 </div>
                 <div className="w-full h-2 rounded-full bg-blue-100 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-500 transition-all duration-500"
-                    style={{ width: `${Math.max(8, progress?.percent ?? 15)}%` }}
+                    className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-500 transition-all duration-300"
+                    style={{ width: `${Math.max(6, progress?.percent ?? 10)}%` }}
                   />
                 </div>
               </div>
@@ -691,16 +839,16 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => handleInstallOfficial(false)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  一键自动安装最新版
+                  一键高速安装最新版
                 </button>
                 <button
                   onClick={() => setShowFallback((v) => !v)}
                   className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
                 >
-                  离线包导入 / 备用方式
+                  离线包 / 直链备用安装
                   {showFallback ? (
                     <ChevronUp className="w-3.5 h-3.5" />
                   ) : (
@@ -712,43 +860,36 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
 
             {showFallback && !installing && (
               <div className="mt-3 pt-3 border-t border-slate-100 space-y-2.5">
-                {regionHint && isWin && (
-                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
-                    <span>
-                      微软商店中国区暂未上架该应用，改系统地区为香港/新加坡（不影响中文）即可解锁。
-                    </span>
-                    <button
-                      onClick={() =>
-                        openExternalUrl("ms-settings:regionformatting")
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold"
-                    >
-                      <Globe className="w-3.5 h-3.5" />
-                      打开地区设置
-                    </button>
+                {/* Direct URL Download + Official Signature Gate */}
+                <div className="flex gap-2">
+                  <div className="flex-1 relative">
+                    <Globe className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={directUrl}
+                      onChange={(e) => setDirectUrl(e.target.value)}
+                      placeholder={`粘贴安装包直链（${isWin ? ".msix / .exe" : ".dmg / .zip"}），自动验签直装...`}
+                      className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-xs font-mono placeholder:font-sans"
+                    />
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={handleInstallFromDirectUrl}
+                    disabled={!directUrl.trim()}
+                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-xs font-semibold shrink-0"
+                  >
+                    直链安装
+                  </button>
+                </div>
+
                 <div className="flex flex-wrap gap-2">
-                  {isWin && (
-                    <button
-                      onClick={() =>
-                        openExternalUrl(
-                          "ms-windows-store://pdp/?ProductId=9PLM9XGG6VKS"
-                        )
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700"
-                    >
-                      <Store className="w-3.5 h-3.5 text-blue-600" />
-                      打开微软商店
-                    </button>
-                  )}
                   <button
                     onClick={handleScanDownloads}
                     disabled={scanning}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-xs font-semibold text-indigo-700"
                   >
                     <Search className="w-3.5 h-3.5" />
-                    自动扫描「下载」目录
+                    扫描「下载」目录
                   </button>
                   <button
                     onClick={handlePickLocal}
@@ -762,7 +903,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700"
                   >
                     <Headphones className="w-3.5 h-3.5" />
-                    找顾问领国内离线包
+                    找顾问领国内网盘包
                   </button>
                 </div>
 
@@ -792,7 +933,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                   <span>
                     已拿到离线包？直接把{" "}
                     <strong className="text-slate-700">
-                      {isWin ? ".Msix / .exe" : ".dmg / .zip"}
+                      {isWin ? ".msix / .exe" : ".dmg / .zip"}
                     </strong>{" "}
                     拖进本窗口即可自动安装。
                   </span>
@@ -868,13 +1009,20 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
           </div>
         </div>
 
-        {/* Inline compact verify feedback */}
+        {/* Inline compact verify feedback with live USD balance preview */}
         {!localVerifying && localVerifyRes && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {localVerifyRes.ok ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-700 font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                验证通过 · 自动解锁 {localVerifyRes.models.length || 19} 个 Codex 模型
+                验证通过
+                {localVerifyRes.usage?.remaining !== null &&
+                  localVerifyRes.usage?.remaining !== undefined && (
+                    <span className="font-mono text-emerald-800">
+                      · 可用余额 ${localVerifyRes.usage.remaining.toFixed(2)} USD
+                    </span>
+                  )}
+                <span>· 解锁 {localVerifyRes.models.length || 19} 个模型</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 font-medium">
@@ -1257,8 +1405,38 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       ? "from-slate-900 via-violet-950 to-indigo-950"
       : "from-slate-900 via-blue-950 to-indigo-950";
 
+  const isLowBalance =
+    activeMode !== "official" &&
+    !!usage &&
+    usage.mode !== "unsupported" &&
+    (usage.status === "exhausted" ||
+      (usage.remaining !== null && usage.remaining <= 0.2));
+
   return (
-    <div className="space-y-5 pb-3">
+    <div className="space-y-4 pb-3">
+      {/* Gentle Low-Balance Care Strip (Only when truly running low/exhausted!) */}
+      {isReady && isLowBalance && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>当前算力额度即将用尽</strong>（剩余{" "}
+              <span className="font-mono font-bold">
+                ${(usage?.remaining ?? 0).toFixed(2)} USD
+              </span>
+              ），为避免 Codex 对话突然报错中断，建议提前续费或切至右侧其他可用通行证。
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenSupport("recharge")}
+            className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0"
+          >
+            联系顾问续费
+          </button>
+        </div>
+      )}
+
       {/* Ready Top Full-Width Launch Strip */}
       {isReady && (
         <div
@@ -1306,7 +1484,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
               </>
             ) : (
               <span className="text-xs text-emerald-200/90 hidden sm:inline">
-                | 使用 OpenAI 官方账号内置模型选择器
+                | 官方限流时点右侧 1 秒切诺维算力无缝续命
               </span>
             )}
           </div>
@@ -1339,97 +1517,167 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         </div>
       )}
 
-      {/* Main Responsive 12-Col Cockpit (7:5 ratio) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {isReady ? (
-          <>
-            {/* Returning User Left (7 cols): Hero Mode-Aware Quota/Official Card + Collapsible Config */}
-            <div className="lg:col-span-7 space-y-4">
-              <QuotaDashboardCard
-                activeMode={activeMode}
-                providerName={providerName}
-                officialEmailMasked={officialEmailMasked}
-                officialPlanLabel={officialPlanLabel}
-                catalogReady={catalogReady}
-                apiKey={displayedKey}
-                models={displayedModels}
-                usage={displayedUsage}
-                loading={verifying || localVerifying}
-                error={displayedError}
-                portalUrl={portalUrl}
-                onRefresh={() => onRefreshUsage(activeBaseUrl, activeKey)}
-                onCaptureOfficial={() => onCaptureOfficial()}
-                onGoSetup={() => setExpandEditor(true)}
-                onOpenSupport={onOpenSupport}
-              />
-
-              {/* Compact Collapsible Config Editor */}
-              <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setExpandEditor((v) => !v)}
-                  className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 transition-colors"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Settings2 className="w-4 h-4 text-slate-500 shrink-0" />
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-slate-900">
-                        编辑当前中转密钥 / 接口或重装 Codex
-                      </span>
-                      <span className="ml-2 text-[11px] font-mono text-slate-400">
-                        {activeProfile?.label || providerName}
-                      </span>
-                    </div>
-                  </div>
-                  {expandEditor ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                  )}
-                </button>
-                {expandEditor && (
-                  <div className="p-4 pt-1 border-t border-slate-100 bg-slate-50/40">
-                    {renderConfigEditor()}
-                  </div>
-                )}
+      {/* 30-Second First Aha-Moment Quick-Start Strip (Dismissible!) */}
+      {isReady && !ahaDismissed && (
+        <div className="rounded-2xl bg-gradient-to-r from-indigo-50/90 via-blue-50/80 to-sky-50/80 border border-blue-200/75 px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-slate-900">
+                不知道第一句问什么？选 1 个你的场景，30 秒在 Codex 看惊艳效果
+              </div>
+              <div className="text-[11px] text-slate-500">
+                点击自动装好对应严选技能 + 复制王炸指令 + 打开 Codex，按{" "}
+                {isWin ? "Ctrl+V" : "Cmd+V"} 回车即出成品
               </div>
             </div>
+          </div>
 
-            {/* Returning User Right (5 cols): 3-Way Account Switcher + Quick Skills */}
-            <div className="lg:col-span-5 space-y-4">
-              {renderAccountSwitcher()}
-              {renderQuickSkills()}
-            </div>
-          </>
-        ) : (
-          <>
-            {/* New User Left (7 cols): Ultra-simple setup */}
-            <div className="lg:col-span-7">{renderConfigEditor()}</div>
+          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            {AHA_SCENARIOS.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => handleRunAhaScenario(sc)}
+                disabled={ahaBusyId !== null}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-600 hover:text-white border border-blue-200/80 text-[11.5px] font-bold text-slate-800 shadow-xs transition-all"
+              >
+                {ahaBusyId === sc.id ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Rocket className="w-3 h-3 text-blue-600" />
+                )}
+                {sc.title}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={handleDismissAha}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white/70"
+              title="不再显示新手实战引导"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
-            {/* New User Right (5 cols): Live Quota Mirror + 3-Way Switcher */}
-            <div className="lg:col-span-5 space-y-4">
-              <QuotaDashboardCard
-                activeMode={activeMode}
-                providerName={providerName}
-                officialEmailMasked={officialEmailMasked}
-                officialPlanLabel={officialPlanLabel}
-                catalogReady={catalogReady}
-                apiKey={displayedKey}
-                models={displayedModels}
-                usage={displayedUsage}
-                loading={verifying || localVerifying}
-                error={displayedError}
-                portalUrl={portalUrl}
-                onRefresh={() => runVerify(baseUrl, apiKey, false)}
-                onCaptureOfficial={() => onCaptureOfficial()}
-                onGoSetup={() => {}}
-                onOpenSupport={onOpenSupport}
-              />
-              {renderAccountSwitcher()}
+      {/* Main Content: Progressive Single-Track for New Users vs Full 7:5 Cockpit for Ready Users */}
+      {isReady ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Returning User Left (7 cols): Hero Mode-Aware Quota/Official Card + Collapsible Config */}
+          <div className="lg:col-span-7 space-y-4">
+            <QuotaDashboardCard
+              activeMode={activeMode}
+              providerName={providerName}
+              officialEmailMasked={officialEmailMasked}
+              officialPlanLabel={officialPlanLabel}
+              catalogReady={catalogReady}
+              apiKey={displayedKey}
+              models={displayedModels}
+              usage={displayedUsage}
+              loading={verifying || localVerifying}
+              error={displayedError}
+              portalUrl={portalUrl}
+              onRefresh={() => onRefreshUsage(activeBaseUrl, activeKey)}
+              onCaptureOfficial={() => onCaptureOfficial()}
+              onGoSetup={() => setExpandEditor(true)}
+              onOpenSupport={onOpenSupport}
+            />
+
+            {/* Compact Collapsible Config Editor */}
+            <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setExpandEditor((v) => !v)}
+                className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Settings2 className="w-4 h-4 text-slate-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold text-slate-900">
+                      编辑当前中转密钥 / 接口或更新 Codex
+                    </span>
+                    <span className="ml-2 text-[11px] font-mono text-slate-400">
+                      {activeProfile?.label || providerName}
+                    </span>
+                  </div>
+                </div>
+                {expandEditor ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+              {expandEditor && (
+                <div className="p-4 pt-1 border-t border-slate-100 bg-slate-50/40">
+                  {renderConfigEditor()}
+                </div>
+              )}
             </div>
-          </>
-        )}
-      </div>
+          </div>
+
+          {/* Returning User Right (5 cols): 3-Way Account Switcher + Quick Skills */}
+          <div className="lg:col-span-5 space-y-4">
+            {renderAccountSwitcher()}
+            {renderQuickSkills()}
+          </div>
+        </div>
+      ) : (
+        /* Ultra-Focused Beginner Single-Track Mode (65% less visual noise!) */
+        <div className="max-w-3xl mx-auto space-y-4 pt-1">
+          <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 px-5 py-4 text-white shadow-card flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-extrabold tracking-tight">
+                2 分钟配通你的 AI 桌面工作台
+              </h2>
+              <p className="text-xs text-slate-300 mt-0.5">
+                只需按顺序完成下方 2 步，完成后自动解锁实时余额看板、三栖账号切换与 25 万+ 技能库
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-bold">
+              <span
+                className={`px-2.5 py-1 rounded-full ${
+                  codexState?.installed
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                    : "bg-blue-500/25 text-sky-200 border border-sky-400/40"
+                }`}
+              >
+                {codexState?.installed ? "✓ ① 已装 Codex" : "① 安装 Codex"}
+              </span>
+              <span className="text-slate-500">→</span>
+              <span className="px-2.5 py-1 rounded-full bg-white/10 text-slate-200 border border-white/15">
+                ② 激活算力
+              </span>
+            </div>
+          </div>
+
+          {renderConfigEditor()}
+
+          {/* Quiet secondary shortcut for existing official ChatGPT Plus/Pro/Team members */}
+          <div className="px-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              已有 ChatGPT 官方会员号（Plus / Pro / Team）？
+              <button
+                type="button"
+                onClick={() => openAddModal("official")}
+                className="ml-1 font-bold text-emerald-700 hover:underline"
+              >
+                一键收录官方号直接用 →
+              </button>
+            </span>
+            <button
+              type="button"
+              onClick={() => openAddModal("custom")}
+              className="text-slate-500 hover:text-violet-700 font-semibold"
+            >
+              接入其他第三方中转站 →
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 3-Way Add Account / Relay Modal */}
       <AddAccountModal

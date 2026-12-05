@@ -182,8 +182,19 @@ export interface SkillHubItem {
 export interface SkillHubSearchResponse {
   ok: boolean;
   total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
   items: SkillHubItem[];
   error: string | null;
+}
+
+export interface LocalInstalledSkill {
+  id: string;
+  name: string;
+  description: string;
+  path: string;
+  is_curated: boolean;
 }
 
 export interface SkillHubInstallResult {

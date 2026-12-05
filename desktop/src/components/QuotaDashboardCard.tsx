@@ -164,12 +164,14 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
             </div>
           </div>
 
-          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-            <span>官方限额用满时，在右侧点一下即可无感切至诺维算力或第三方中转</span>
+          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+            <span>
+              💡 官方会员触发 5 小时限流？点右侧 <strong>1 秒切至诺维算力</strong> 无缝续命，登录态自动快照零丢失
+            </span>
             <button
               type="button"
               onClick={() => openExternalUrl("https://chatgpt.com/codex/settings/usage")}
-              className="inline-flex items-center gap-1 text-slate-500 hover:text-emerald-600 transition-colors shrink-0"
+              className="inline-flex items-center gap-1 text-slate-500 hover:text-emerald-600 transition-colors shrink-0 ml-2"
             >
               查看官方用量
               <ExternalLink className="w-3 h-3" />
@@ -538,7 +540,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
                   )}
                 </div>
                 <div className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums">
-                  {models.length || 19} 个全系模型
+                  {models.length > 0 ? `${models.length} 个全系模型` : "待同步模型"}
                 </div>
                 <div className="text-[10.5px] text-blue-600 font-medium mt-0.5">
                   {showModels ? "收起清单" : "Codex 下拉可选"}

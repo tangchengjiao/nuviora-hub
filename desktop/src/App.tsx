@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpCircle,
@@ -129,12 +129,16 @@ export const App: React.FC = () => {
     }
   };
 
+  const usageReqSeqRef = useRef(0);
+
   const refreshUsage = async (targetBase = baseUrl, targetKey = apiKey) => {
     if (!targetKey.trim()) return;
+    const seq = ++usageReqSeqRef.current;
     setVerifying(true);
     setVerifyError(null);
     try {
       const res = await verifyApiKey(targetBase, targetKey);
+      if (seq !== usageReqSeqRef.current) return;
       if (res.ok) {
         setModels(res.models);
         setUsage(res.usage);
@@ -144,9 +148,12 @@ export const App: React.FC = () => {
         setVerifyError(res.error || "密钥验证未通过");
       }
     } catch (err) {
+      if (seq !== usageReqSeqRef.current) return;
       setVerifyError(String(err));
     } finally {
-      setVerifying(false);
+      if (seq === usageReqSeqRef.current) {
+        setVerifying(false);
+      }
     }
   };
 
@@ -224,6 +231,8 @@ export const App: React.FC = () => {
     autoRestart: boolean
   ) => {
     try {
+      usageReqSeqRef.current += 1;
+      setVerifying(false);
       setUsage(null);
       setVerifyError(null);
       const launchMode = autoRestart ? "restart" : "none";
@@ -236,11 +245,10 @@ export const App: React.FC = () => {
       setProfiles(res.vault.profiles);
       if (res.config.active_mode === "official") {
         setUsage(null);
+        setModels([]);
         setVerifyError(null);
       } else if (res.config.api_key) {
-        if (p.relay?.cached_models?.length) {
-          setModels(p.relay.cached_models);
-        }
+        setModels(p.relay?.cached_models?.length ? p.relay.cached_models : []);
         refreshUsage(res.config.base_url, res.config.api_key);
       }
       showToast(res.message, "success");
@@ -290,10 +298,11 @@ export const App: React.FC = () => {
         return t.endsWith("/v1") ? t : `${t}/v1`;
       };
       const targetUrl = normUrl(params.baseUrl);
+      const cleanKey = params.apiKey.replace(/[\r\n]+/g, "").trim();
       const created = vault.profiles.find(
         (p) =>
           p.relay &&
-          p.relay.api_key === params.apiKey.trim() &&
+          p.relay.api_key === cleanKey &&
           normUrl(p.relay.base_url) === targetUrl
       );
       if (created) {
@@ -376,7 +385,7 @@ export const App: React.FC = () => {
                 Nuviora Hub
               </span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
-                v{sysInfo?.app_version || "1.3.0"}
+                v{sysInfo?.app_version || "1.4.0"}
               </span>
             </div>
           </div>
@@ -496,6 +505,7 @@ export const App: React.FC = () => {
               onRefreshDetect={refreshDetect}
               onRefreshUsage={refreshUsage}
               onRefreshVault={loadVault}
+              onRefreshSkills={loadSkills}
               onConfigSaved={handleConfigSaved}
               onLaunchCodex={handleLaunchCodex}
               onRestartCodex={handleRestartCodex}
