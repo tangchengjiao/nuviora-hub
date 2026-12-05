@@ -48,6 +48,16 @@ const EMBEDDED_SKILL_DOCTOR: &str =
     include_str!("../../../catalog/skills/social-account-doctor/SKILL.md");
 const EMBEDDED_SKILL_OFFICE: &str =
     include_str!("../../../catalog/skills/daily-office-copilot/SKILL.md");
+const EMBEDDED_SKILL_DETAIL: &str =
+    include_str!("../../../catalog/skills/ecommerce-detail-copywriter/SKILL.md");
+const EMBEDDED_SKILL_WECHAT: &str =
+    include_str!("../../../catalog/skills/wechat-article-writer/SKILL.md");
+const EMBEDDED_SKILL_EXCEL: &str =
+    include_str!("../../../catalog/skills/data-excel-analyst/SKILL.md");
+const EMBEDDED_SKILL_PPT: &str =
+    include_str!("../../../catalog/skills/ppt-deck-architect/SKILL.md");
+const EMBEDDED_SKILL_PRIVATE: &str =
+    include_str!("../../../catalog/skills/private-domain-sales/SKILL.md");
 
 fn silent_command(program: &str) -> Command {
     let mut cmd = Command::new(program);
@@ -105,6 +115,7 @@ struct SystemInfo {
 #[derive(Serialize, Clone)]
 struct CodexDetectResult {
     installed: bool,
+    running: bool,
     app_name: Option<String>,
     version: Option<String>,
     winget_available: bool,
@@ -291,7 +302,43 @@ fn get_system_info() -> Result<SystemInfo, String> {
     })
 }
 
+fn is_codex_running_sync() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let ps = r#"
+$p = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq "ChatGPT" -or $_.ProcessName -eq "Codex" } | Select-Object -First 1
+if ($p) { Write-Output "RUNNING" }
+"#;
+        silent_command("powershell.exe")
+            .args(["-NoProfile", "-Command", ps])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains("RUNNING"))
+            .unwrap_or(false)
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        silent_command("pgrep")
+            .args(["-x", "Codex"])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+            || silent_command("pgrep")
+                .args(["-x", "ChatGPT"])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        false
+    }
+}
+
 fn detect_codex_sync() -> CodexDetectResult {
+    let running = is_codex_running_sync();
+
     #[cfg(target_os = "windows")]
     {
         let winget_available = silent_command("winget")
@@ -302,16 +349,23 @@ fn detect_codex_sync() -> CodexDetectResult {
             .map(|s| s.success())
             .unwrap_or(false);
 
+        // Strictly match GUI app package (skip headless PrimaryRuntime / framework packages!)
         let ps_script = r#"
-$pkg = Get-AppxPackage -Name "*OpenAI.Codex*" -ErrorAction SilentlyContinue | Select-Object -First 1
+$pkg = Get-AppxPackage -Name "OpenAI.Codex" -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $pkg) {
-    $pkg = Get-AppxPackage -Name "*OpenAI.ChatGPT*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $pkg = Get-AppxPackage -Name "OpenAI.ChatGPT" -ErrorAction SilentlyContinue | Select-Object -First 1
+}
+if (-not $pkg) {
+    $pkg = Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
+        ($_.Name -like "OpenAI.Codex*" -or $_.Name -like "OpenAI.ChatGPT*") -and
+        $_.Name -notlike "*Runtime*" -and
+        -not $_.IsFramework
+    } | Select-Object -First 1
 }
 if ($pkg) {
     Write-Output ($pkg.Name + "|" + $pkg.Version)
 }
 "#;
-        // Notice: inline -Command needs NO -ExecutionPolicy Bypass (avoids AV false positives)
         let output = silent_command("powershell.exe")
             .args(["-NoProfile", "-Command", ps_script])
             .output();
@@ -324,6 +378,7 @@ if ($pkg) {
                 let ver = parts.next().map(|s| s.trim().to_string());
                 return CodexDetectResult {
                     installed: true,
+                    running,
                     app_name: name,
                     version: ver,
                     winget_available,
@@ -333,6 +388,7 @@ if ($pkg) {
 
         CodexDetectResult {
             installed: false,
+            running,
             app_name: None,
             version: None,
             winget_available,
@@ -359,6 +415,7 @@ if ($pkg) {
                     });
                 return CodexDetectResult {
                     installed: true,
+                    running,
                     app_name: Some(label.to_string()),
                     version,
                     winget_available: false,
@@ -367,6 +424,7 @@ if ($pkg) {
         }
         CodexDetectResult {
             installed: false,
+            running,
             app_name: None,
             version: None,
             winget_available: false,
@@ -377,6 +435,7 @@ if ($pkg) {
     {
         CodexDetectResult {
             installed: false,
+            running,
             app_name: None,
             version: None,
             winget_available: false,
@@ -1441,31 +1500,76 @@ pub(crate) fn merge_codex_toml(
     doc.to_string()
 }
 
-fn launch_codex_sync() -> bool {
-    #[cfg(target_os = "windows")]
+#[cfg(target_os = "windows")]
+fn resolve_windows_codex_aumid() -> Option<String> {
+    // 1. Prefer official Start Menu AppID (returns exact OpenAI.Codex_2p2nqsd0c76g0!App)
+    let ps_start = r#"
+$app = Get-StartApps -ErrorAction SilentlyContinue | Where-Object {
+    $_.AppID -like "OpenAI.Codex_*" -or $_.AppID -like "OpenAI.ChatGPT_*"
+} | Select-Object -First 1 -ExpandProperty AppID
+if ($app) { Write-Output $app }
+"#;
+    if let Ok(out) = silent_command("powershell.exe")
+        .args(["-NoProfile", "-Command", ps_start])
+        .output()
     {
-        let ps_script = r#"
-$pkg = Get-AppxPackage -Name "*OpenAI.Codex*" -ErrorAction SilentlyContinue | Select-Object -First 1
+        let aumid = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if aumid.contains('!') {
+            return Some(aumid);
+        }
+    }
+
+    // 2. Fallback: exact AppxPackage manifest (strictly excluding Runtime/Framework)
+    let ps_pkg = r#"
+$pkg = Get-AppxPackage -Name "OpenAI.Codex" -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $pkg) {
-    $pkg = Get-AppxPackage -Name "*OpenAI.ChatGPT*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $pkg = Get-AppxPackage -Name "OpenAI.ChatGPT" -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 if ($pkg) {
     $manifestPath = Join-Path $pkg.InstallLocation "AppxManifest.xml"
     $appId = "App"
     if (Test-Path $manifestPath) {
         [xml]$xml = Get-Content $manifestPath -Raw -Encoding UTF8
-        $idAttr = $xml.Package.Applications.Application | Select-Object -First 1 -ExpandProperty Id
-        if ($idAttr) { $appId = $idAttr }
+        $apps = @($xml.Package.Applications.Application)
+        $mainApp = $apps | Where-Object { $_.Id -eq "App" } | Select-Object -First 1
+        if (-not $mainApp) { $mainApp = $apps | Select-Object -First 1 }
+        if ($mainApp -and $mainApp.Id) { $appId = $mainApp.Id }
     }
-    Start-Process "explorer.exe" "shell:AppsFolder\$($pkg.PackageFamilyName)!$appId"
-    Write-Output "LAUNCHED"
+    Write-Output "$($pkg.PackageFamilyName)!$appId"
 }
 "#;
-        silent_command("powershell.exe")
-            .args(["-NoProfile", "-Command", ps_script])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).contains("LAUNCHED"))
-            .unwrap_or(false)
+    if let Ok(out) = silent_command("powershell.exe")
+        .args(["-NoProfile", "-Command", ps_pkg])
+        .output()
+    {
+        let aumid = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if aumid.contains('!') {
+            return Some(aumid);
+        }
+    }
+    None
+}
+
+fn launch_codex_sync() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(aumid) = resolve_windows_codex_aumid() {
+            // Launch directly from main Rust process via explorer.exe (never inside hidden powershell!)
+            let spawned = Command::new("explorer.exe")
+                .arg(format!("shell:AppsFolder\\{}", aumid))
+                .spawn()
+                .is_ok();
+            if spawned {
+                for _ in 0..6 {
+                    std::thread::sleep(Duration::from_millis(450));
+                    if is_codex_running_sync() {
+                        return true;
+                    }
+                }
+                return true;
+            }
+        }
+        false
     }
 
     #[cfg(target_os = "macos")]
@@ -1494,30 +1598,32 @@ if ($pkg) {
 }
 
 fn restart_codex_sync() -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        let _ = silent_command("taskkill")
-            .args(["/IM", "Codex.exe", "/F"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        let _ = silent_command("taskkill")
-            .args(["/IM", "ChatGPT.exe", "/F"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        std::thread::sleep(Duration::from_millis(650));
-    }
+    if is_codex_running_sync() {
+        #[cfg(target_os = "windows")]
+        {
+            let _ = silent_command("taskkill")
+                .args(["/IM", "ChatGPT.exe", "/F"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            let _ = silent_command("taskkill")
+                .args(["/IM", "Codex.exe", "/F"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            std::thread::sleep(Duration::from_millis(700));
+        }
 
-    #[cfg(target_os = "macos")]
-    {
-        let _ = silent_command("osascript")
-            .args(["-e", r#"tell application "Codex" to quit"#])
-            .status();
-        let _ = silent_command("osascript")
-            .args(["-e", r#"tell application "ChatGPT" to quit"#])
-            .status();
-        std::thread::sleep(Duration::from_millis(750));
+        #[cfg(target_os = "macos")]
+        {
+            let _ = silent_command("osascript")
+                .args(["-e", r#"tell application "Codex" to quit"#])
+                .status();
+            let _ = silent_command("osascript")
+                .args(["-e", r#"tell application "ChatGPT" to quit"#])
+                .status();
+            std::thread::sleep(Duration::from_millis(750));
+        }
     }
 
     launch_codex_sync()
@@ -1584,12 +1690,13 @@ async fn apply_and_launch(
         false
     };
 
+    let want_open = should_launch || should_restart.unwrap_or(false);
     let message = if launched {
-        "配置已无损写入，并已为你启动 AI 桌面端！".to_string()
-    } else if should_launch {
-        "配置已保存！请先完成桌面端安装后再点击启动。".to_string()
+        "配置已保存，并已为你拉起外部 Codex 桌面端！".to_string()
+    } else if want_open {
+        "配置已保存，但未拉起外部 Codex（请确认第 1 步已安装完成，或从桌面手动打开）".to_string()
     } else {
-        "配置已无损保存！".to_string()
+        "配置已无损保存至 ~/.codex/config.toml！".to_string()
     };
 
     Ok(ApplyResult {
@@ -1733,6 +1840,11 @@ fn get_embedded_skill_content(skill_id: &str) -> Option<&'static str> {
         "viral-content-repurposer" => Some(EMBEDDED_SKILL_VIRAL),
         "social-account-doctor" => Some(EMBEDDED_SKILL_DOCTOR),
         "daily-office-copilot" => Some(EMBEDDED_SKILL_OFFICE),
+        "ecommerce-detail-copywriter" => Some(EMBEDDED_SKILL_DETAIL),
+        "wechat-article-writer" => Some(EMBEDDED_SKILL_WECHAT),
+        "data-excel-analyst" => Some(EMBEDDED_SKILL_EXCEL),
+        "ppt-deck-architect" => Some(EMBEDDED_SKILL_PPT),
+        "private-domain-sales" => Some(EMBEDDED_SKILL_PRIVATE),
         _ => None,
     }
 }

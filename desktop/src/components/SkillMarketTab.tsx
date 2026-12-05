@@ -217,7 +217,7 @@ export const SkillMarketTab: React.FC<SkillMarketTabProps> = ({
       : curatedSkills.filter((s) => s.category === selectedCategory);
 
   return (
-    <div className="space-y-3.5 pb-2">
+    <div className="space-y-3.5 pb-8">
       {/* Sub-zone Switcher + Utility Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex p-1 rounded-xl bg-slate-200/70">
@@ -317,7 +317,7 @@ export const SkillMarketTab: React.FC<SkillMarketTabProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredCurated.map((skill) => {
               const isBusy = busyId === skill.id;
               return (
@@ -466,7 +466,7 @@ export const SkillMarketTab: React.FC<SkillMarketTabProps> = ({
               未找到匹配技能，试试换个关键词（如“写作”“PPT”“电商”）
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {hubItems.map((item) => {
                 const isBusy = busyId === item.slug;
                 return (

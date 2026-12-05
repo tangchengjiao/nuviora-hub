@@ -9,6 +9,7 @@ export interface SystemInfo {
 
 export interface CodexDetectResult {
   installed: boolean;
+  running: boolean;
   app_name: string | null;
   version: string | null;
   winget_available: boolean;
