@@ -1,12 +1,19 @@
 {
-  "version": "1.5.0",
-  "tag": "v1.5.0",
+  "version": "1.6.0",
+  "tag": "v1.6.0",
   "published_at": "2026-12-06",
-  "release_page": "https://github.com/tangchengjiao/nuviora-hub/releases/tag/v1.5.0",
+  "release_page": "https://github.com/tangchengjiao/nuviora-hub/releases/tag/v1.6.0",
   "mirrors": [
-    { "id": "cn1", "label": "国内加速 1", "prefix": "https://ghfast.top/" },
-    { "id": "cn2", "label": "国内加速 2", "prefix": "https://gh-proxy.com/" },
-    { "id": "gh", "label": "GitHub 原链", "prefix": "" }
+    {
+      "id": "cn_direct",
+      "label": "国内高速直连",
+      "base_url": "http://39.100.73.101:8087/releases/"
+    },
+    {
+      "id": "gh",
+      "label": "GitHub 原链",
+      "prefix": ""
+    }
   ],
   "codex_install_config": {
     "win_product_id": "9PLM9XGG6VKS",
@@ -20,16 +27,16 @@
   },
   "assets": {
     "win": {
-      "name": "Nuviora-Hub_1.5.0_x64-setup.exe",
-      "url": "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.5.0/Nuviora-Hub_1.5.0_x64-setup.exe"
+      "name": "Nuviora-Hub_1.6.0_x64-setup.exe",
+      "url": "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.0/Nuviora-Hub_1.6.0_x64-setup.exe"
     },
     "mac_arm": {
-      "name": "Nuviora-Hub_1.5.0_aarch64.dmg",
-      "url": "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.5.0/Nuviora-Hub_1.5.0_aarch64.dmg"
+      "name": "Nuviora-Hub_1.6.0_aarch64.dmg",
+      "url": "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.0/Nuviora-Hub_1.6.0_aarch64.dmg"
     },
     "mac_x64": {
-      "name": "Nuviora-Hub_1.5.0_x64.dmg",
-      "url": "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.5.0/Nuviora-Hub_1.5.0_x64.dmg"
+      "name": "Nuviora-Hub_1.6.0_x64.dmg",
+      "url": "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.0/Nuviora-Hub_1.6.0_x64.dmg"
     }
   }
 }

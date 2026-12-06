@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import type { SupportScenario } from "../types";
 import { openExternalUrl } from "../lib/tauriApi";
+import qrWechat from "../assets/qr-wechat.png";
+import qrQq from "../assets/qr-qq.png";
 
 interface SupportModalProps {
   open: boolean;
@@ -81,11 +83,11 @@ export const SupportModal: React.FC<SupportModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[460px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+        className="w-full max-w-[500px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
               <Headphones className="w-4 h-4 text-sky-300" />
@@ -93,7 +95,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
             <div>
               <h3 className="text-sm font-bold">诺维 AI 专属顾问服务</h3>
               <p className="text-[11px] text-slate-300">
-                领体验密钥 · 余额充值 · 离线包获取 · 1 对 1 协助
+                扫码秒加顾问 · 领体验密钥 · 余额充值 · 1 对 1 协助
               </p>
             </div>
           </div>
@@ -109,7 +111,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
           {/* Scenario selector */}
           <div>
             <div className="text-xs font-semibold text-slate-700 mb-2">
-              选择你要咨询的问题（自动生成专属备注）：
+              选择你要咨询的问题（自动生成专属备注，优先通过）：
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {scenarios.map((s) => (
@@ -128,69 +130,73 @@ export const SupportModal: React.FC<SupportModalProps> = ({
             </div>
           </div>
 
-          {/* Step 1: Copy WeChat / QQ */}
-          <div>
-            <div className="text-xs font-semibold text-slate-700 mb-2">
-              第 1 步：点击单独复制微信号或 QQ 号
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
+          {/* Scannable WeChat & QQ QR Cards */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3 rounded-2xl border border-emerald-200/90 bg-emerald-50/50 flex flex-col items-center text-center">
+              <div className="w-32 h-32 p-1.5 rounded-xl bg-white border border-emerald-100 shadow-xs">
+                <img
+                  src={qrWechat}
+                  alt="微信二维码 赛科 SK10209"
+                  className="w-full h-full object-contain rounded-lg"
+                />
+              </div>
+              <div className="mt-2.5 flex items-center gap-1 text-[11px] font-bold text-emerald-800">
+                <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                微信扫码 · 赛科
+              </div>
               <button
+                type="button"
                 onClick={() =>
                   copyText(WECHAT_ID, "wx", `已复制客服微信号：${WECHAT_ID}`)
                 }
-                className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-50 text-left transition-all group"
+                className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-200 text-xs font-mono font-bold text-slate-800 transition-colors"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    专属微信
-                  </span>
-                  {copiedField === "wx" ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5 text-emerald-500 group-hover:text-emerald-700" />
-                  )}
-                </div>
-                <div className="mt-1 text-sm font-mono font-bold text-slate-900">
-                  {WECHAT_ID}
-                </div>
+                <span>{WECHAT_ID}</span>
+                {copiedField === "wx" ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3 h-3 text-emerald-600" />
+                )}
               </button>
+            </div>
 
+            <div className="p-3 rounded-2xl border border-blue-200/90 bg-blue-50/50 flex flex-col items-center text-center">
+              <div className="w-32 h-32 p-1.5 rounded-xl bg-white border border-blue-100 shadow-xs">
+                <img
+                  src={qrQq}
+                  alt="QQ 二维码 2693763435"
+                  className="w-full h-full object-contain rounded-lg"
+                />
+              </div>
+              <div className="mt-2.5 text-[11px] font-bold text-blue-800">
+                QQ 扫码 · 专属顾问
+              </div>
               <button
+                type="button"
                 onClick={() =>
                   copyText(QQ_ID, "qq", `已复制客服 QQ 号：${QQ_ID}`)
                 }
-                className="p-3 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-50 text-left transition-all group"
+                className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-blue-200 text-xs font-mono font-bold text-slate-800 transition-colors"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-blue-700">
-                    专属 QQ
-                  </span>
-                  {copiedField === "qq" ? (
-                    <Check className="w-3.5 h-3.5 text-blue-600" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5 text-blue-500 group-hover:text-blue-700" />
-                  )}
-                </div>
-                <div className="mt-1 text-sm font-mono font-bold text-slate-900">
-                  {QQ_ID}
-                </div>
+                <span>{QQ_ID}</span>
+                {copiedField === "qq" ? (
+                  <Check className="w-3.5 h-3.5 text-blue-600" />
+                ) : (
+                  <Copy className="w-3 h-3 text-blue-600" />
+                )}
               </button>
             </div>
           </div>
 
-          {/* Step 2: Copy Remark */}
+          {/* Copy Remark */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-xs font-semibold text-slate-700">
-                第 2 步：加好友时直接粘贴此验证备注
-              </span>
-              <span className="text-[11px] font-medium text-amber-600">
-                备注清晰优先通过
+                加好友验证备注（备注清晰优先通过）：
               </span>
             </div>
             <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="flex-1 text-xs font-medium text-slate-800 select-all">
+              <div className="flex-1 text-xs font-medium text-slate-800 select-all truncate">
                 {current.remark}
               </div>
               <button
@@ -218,7 +224,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
             </div>
           </div>
 
-          {/* Optional Web Console Link for account holders */}
+          {/* Optional Web Console Link */}
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
             <span>已有网页控制台账号密码？</span>
             <button

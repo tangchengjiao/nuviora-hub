@@ -29,6 +29,7 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 const GITHUB_REPO: &str = "tangchengjiao/nuviora-hub";
+const SELF_HOSTED_BASE_URL: &str = "http://39.100.73.101:8087";
 const PAGES_BASE_URL: &str = "https://tangchengjiao.github.io/nuviora-hub";
 const SKILLHUB_API_BASE: &str = "https://api.skillhub.cn";
 
@@ -333,7 +334,7 @@ fn get_system_info() -> Result<SystemInfo, String> {
         config_path: cfg_path.to_string_lossy().to_string(),
         skills_dir: skills_dir.to_string_lossy().to_string(),
         default_base_url: DEFAULT_BASE_URL.to_string(),
-        pages_url: PAGES_BASE_URL.to_string(),
+        pages_url: SELF_HOSTED_BASE_URL.to_string(),
     })
 }
 
@@ -514,25 +515,30 @@ fn emit_progress(
 // ============================================================================
 
 #[cfg(target_os = "windows")]
-fn encode_path_for_ps_utf8(path: &Path) -> String {
-    use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
-    let b64 = B64.encode(path.to_string_lossy().as_bytes());
-    // Pure Base64 (A-Z, a-z, 0-9, +, /, =) -> 100% immune to ASCII & Unicode curly-quote escaping!
-    format!(
-        "[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{}'))",
-        b64
-    )
+fn ps_single_quoted_literal(raw: &str) -> String {
+    // Plain single-quoted PowerShell literal (no Base64/obfuscation heuristics),
+    // safely escaping ASCII apostrophe and Unicode curly single quotes.
+    let mut out = String::with_capacity(raw.len() + 8);
+    out.push('\'');
+    for ch in raw.chars() {
+        match ch {
+            '\'' => out.push_str("''"),
+            '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' => {
+                out.push_str(&format!("'+[char]{}+'", ch as u32));
+            }
+            _ => out.push(ch),
+        }
+    }
+    out.push('\'');
+    out
 }
 
 #[cfg(target_os = "windows")]
 fn verify_windows_official_signature(path: &Path, allowed_signers: &[String]) -> Result<(), String> {
-    let ps_path_expr = encode_path_for_ps_utf8(path);
-    let script = format!(
-        "$p = {}; $sig = Get-AuthenticodeSignature -LiteralPath $p; if ($sig -and $sig.Status -eq 'Valid' -and $sig.SignerCertificate) {{ Write-Output ('VALID|' + $sig.SignerCertificate.Subject) }} else {{ Write-Output ('INVALID|' + $sig.Status) }}",
-        ps_path_expr
-    );
+    let script = "$sig = Get-AuthenticodeSignature -LiteralPath $env:NUVIORA_PKG_PATH; if ($sig -and $sig.Status -eq 'Valid' -and $sig.SignerCertificate) { Write-Output ('VALID|' + $sig.SignerCertificate.Subject) } else { Write-Output ('INVALID|' + $sig.Status) }";
     let out = silent_command("powershell.exe")
-        .args(["-NoProfile", "-Command", &script])
+        .env("NUVIORA_PKG_PATH", path)
+        .args(["-NoProfile", "-Command", script])
         .output()
         .map_err(|e| format!("校验安装包数字签名失败: {}", e))?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -559,15 +565,12 @@ fn verify_windows_official_signature(path: &Path, allowed_signers: &[String]) ->
 
 #[cfg(target_os = "windows")]
 fn install_windows_msix_with_uac(path: &Path) -> Result<bool, String> {
-    let ps_path_expr = encode_path_for_ps_utf8(path);
-
-    // 1. Try silent install first and strictly require exit code 0
-    let silent_cmd = format!(
-        "$p = {}; Add-AppxPackage -LiteralPath $p -ForceApplicationShutdown -ErrorAction Stop",
-        ps_path_expr
-    );
+    // 1. Try non-elevated silent install first via clean environment variable
+    let silent_cmd =
+        "Add-AppxPackage -LiteralPath $env:NUVIORA_PKG_PATH -ForceApplicationShutdown -ErrorAction Stop";
     if let Ok(out) = silent_command("powershell.exe")
-        .args(["-NoProfile", "-Command", &silent_cmd])
+        .env("NUVIORA_PKG_PATH", path)
+        .args(["-NoProfile", "-Command", silent_cmd])
         .output()
     {
         if out.status.success() {
@@ -576,10 +579,11 @@ fn install_windows_msix_with_uac(path: &Path) -> Result<bool, String> {
     }
 
     // 2. OpenAI.Codex registers localSystemServices -> elevate once via native Windows UAC prompt!
-    // Uses pure Base64 path decoding (immune to spaces, CJK, and Unicode curly quotes!) and strictly returns exit code!
+    // Uses clean PowerShell single-quoted literal (zero Base64 heuristics, immune to spaces/CJK/quotes) and checks exit code.
+    let ps_path = ps_single_quoted_literal(&path.to_string_lossy());
     let arg_list_raw = format!(
         "-NoProfile -Command \"$p = {}; try {{ Add-AppxPackage -LiteralPath $p -ForceApplicationShutdown -ErrorAction Stop; exit 0 }} catch {{ sc.exe config ClipSvc start= auto | Out-Null; net start ClipSvc | Out-Null; try {{ Add-AppxPackage -LiteralPath $p -ForceApplicationShutdown -ErrorAction Stop; exit 0 }} catch {{ exit 1 }} }}\"",
-        ps_path_expr
+        ps_path
     );
     let outer_cmd = format!(
         "$proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -ArgumentList '{}'; if ($proc) {{ exit $proc.ExitCode }} else {{ exit 1 }}",
@@ -3317,9 +3321,10 @@ fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
 #[tauri::command]
 async fn check_toolbox_update() -> Result<ToolboxUpdateInfo, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
-    let release_url = PAGES_BASE_URL.to_string();
+    let release_url = SELF_HOSTED_BASE_URL.to_string();
 
     let manifest_urls = [
+        format!("{}/release-manifest.json", SELF_HOSTED_BASE_URL),
         format!("{}/release-manifest.json", PAGES_BASE_URL),
         format!(
             "https://cdn.jsdelivr.net/gh/{}@main/docs/release-manifest.json",
@@ -3329,7 +3334,7 @@ async fn check_toolbox_update() -> Result<ToolboxUpdateInfo, String> {
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
-        .user_agent("Nuviora-Hub/1.4.0")
+        .user_agent("Nuviora-Hub/1.6.0")
         .build()
         .map_err(|e| e.to_string())?;
 
