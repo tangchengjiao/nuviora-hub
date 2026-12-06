@@ -1,6 +1,6 @@
 [package]
 name = "nuviora-hub"
-version = "1.4.0"
+version = "1.5.0"
 description = "诺维 AI (Nuviora Hub) - Codex 三栖账号中转切换、实时额度看板与 Skill 技能管理器"
 authors = ["Nuviora AI"]
 license = "MIT"

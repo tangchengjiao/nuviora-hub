@@ -7,10 +7,12 @@ import {
   ExternalLink,
   Headphones,
   Info,
+  Layers,
   LayoutDashboard,
 } from "lucide-react";
 import { Logo } from "./components/Logo";
 import { WorkspaceTab } from "./components/WorkspaceTab";
+import { AccountsHubTab } from "./components/AccountsHubTab";
 import { SkillMarketTab } from "./components/SkillMarketTab";
 import { SupportModal } from "./components/SupportModal";
 import type {
@@ -18,6 +20,7 @@ import type {
   AccountProfile,
   CodexDetectResult,
   ExistingConfig,
+  ProfileUsageCacheEntry,
   SkillCatalogResponse,
   SupportScenario,
   SystemInfo,
@@ -35,14 +38,17 @@ import {
   launchCodexApp,
   listAccountProfiles,
   openExternalUrl,
+  prepareNextOfficialLogin,
   readExistingConfig,
   restartCodexApp,
   saveRelayAccount,
   switchAccountProfile,
+  updateAccountProfile,
+  updateRelaySite,
   verifyApiKey,
 } from "./lib/tauriApi";
 
-type TopTab = "workspace" | "skills";
+type TopTab = "workspace" | "accounts" | "skills";
 
 interface ToastState {
   message: string;
@@ -51,6 +57,21 @@ interface ToastState {
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TopTab>("workspace");
+  const [accountsInitialBay, setAccountsInitialBay] = useState<
+    AccountKind | undefined
+  >(undefined);
+  const [autoRestartOnSwitch, setAutoRestartOnSwitch] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem("nuviora_auto_restart_v1");
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
+  const [usageCache, setUsageCache] = useState<
+    Record<string, ProfileUsageCacheEntry>
+  >({});
+  const [batchRefreshingNuviora, setBatchRefreshingNuviora] = useState(false);
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
   const [detecting, setDetecting] = useState(true);
   const [codexState, setCodexState] = useState<CodexDetectResult | null>(null);
@@ -131,13 +152,48 @@ export const App: React.FC = () => {
 
   const usageReqSeqRef = useRef(0);
 
-  const refreshUsage = async (targetBase = baseUrl, targetKey = apiKey) => {
+  const handleToggleAutoRestart = (next: boolean) => {
+    setAutoRestartOnSwitch(next);
+    try {
+      window.localStorage.setItem("nuviora_auto_restart_v1", next ? "1" : "0");
+    } catch {
+      // ignore storage restriction
+    }
+  };
+
+  const refreshUsage = async (
+    targetBase = baseUrl,
+    targetKey = apiKey,
+    targetProfileId: string | null = activeProfileId
+  ) => {
     if (!targetKey.trim()) return;
     const seq = ++usageReqSeqRef.current;
     setVerifying(true);
     setVerifyError(null);
+    if (targetProfileId) {
+      setUsageCache((prev) => ({
+        ...prev,
+        [targetProfileId]: {
+          loading: true,
+          result: prev[targetProfileId]?.result || null,
+          error: null,
+          checkedAt: prev[targetProfileId]?.checkedAt || null,
+        },
+      }));
+    }
     try {
       const res = await verifyApiKey(targetBase, targetKey);
+      if (targetProfileId) {
+        setUsageCache((prev) => ({
+          ...prev,
+          [targetProfileId]: {
+            loading: false,
+            result: res.ok ? res : null,
+            error: res.ok ? null : res.error || "密钥验证未通过",
+            checkedAt: res.usage?.synced_at || new Date().toLocaleTimeString(),
+          },
+        }));
+      }
       if (seq !== usageReqSeqRef.current) return;
       if (res.ok) {
         setModels(res.models);
@@ -148,12 +204,98 @@ export const App: React.FC = () => {
         setVerifyError(res.error || "密钥验证未通过");
       }
     } catch (err) {
+      if (targetProfileId) {
+        setUsageCache((prev) => ({
+          ...prev,
+          [targetProfileId]: {
+            loading: false,
+            result: null,
+            error: String(err),
+            checkedAt: null,
+          },
+        }));
+      }
       if (seq !== usageReqSeqRef.current) return;
       setVerifyError(String(err));
     } finally {
       if (seq === usageReqSeqRef.current) {
         setVerifying(false);
       }
+    }
+  };
+
+  const handleRefreshSingleProfileUsage = async (profile: AccountProfile) => {
+    if (!profile.relay?.api_key) return;
+    setUsageCache((prev) => ({
+      ...prev,
+      [profile.id]: {
+        loading: true,
+        result: prev[profile.id]?.result || null,
+        error: null,
+        checkedAt: prev[profile.id]?.checkedAt || null,
+      },
+    }));
+    try {
+      const res = await verifyApiKey(
+        profile.relay.base_url,
+        profile.relay.api_key
+      );
+      setUsageCache((prev) => ({
+        ...prev,
+        [profile.id]: {
+          loading: false,
+          result: res.ok ? res : null,
+          error: res.ok ? null : res.error || "密钥验证未通过",
+          checkedAt: res.usage?.synced_at || new Date().toLocaleTimeString(),
+        },
+      }));
+      if (profile.id === activeProfileId) {
+        if (res.ok) {
+          setModels(res.models);
+          setUsage(res.usage);
+          setVerifyError(null);
+        } else {
+          setUsage(res.usage);
+          setVerifyError(res.error || "密钥验证未通过");
+        }
+      }
+    } catch (err) {
+      setUsageCache((prev) => ({
+        ...prev,
+        [profile.id]: {
+          loading: false,
+          result: null,
+          error: String(err),
+          checkedAt: null,
+        },
+      }));
+    }
+  };
+
+  const handleBatchRefreshNuvioraUsage = async () => {
+    const nuvKeys = profiles.filter(
+      (p) => p.kind === "nuviora" && p.relay?.api_key
+    );
+    if (nuvKeys.length === 0) return;
+    setBatchRefreshingNuviora(true);
+    try {
+      // Concurrency-capped worker pool (max 3 concurrent requests)
+      const queue = [...nuvKeys];
+      const workers = Array.from(
+        { length: Math.min(3, queue.length) },
+        async () => {
+          while (queue.length > 0) {
+            const next = queue.shift();
+            if (next) {
+              await handleRefreshSingleProfileUsage(next);
+            }
+          }
+        }
+      );
+      await Promise.all(workers);
+      showToast(`已完成 ${nuvKeys.length} 把诺维密钥的实时美元余额查询！`, "success");
+    } finally {
+      setBatchRefreshingNuviora(false);
     }
   };
 
@@ -191,7 +333,7 @@ export const App: React.FC = () => {
         applyConfigToState(cfg);
         setProfiles(vault.profiles);
         if (cfg.active_mode !== "official" && cfg.api_key) {
-          refreshUsage(cfg.base_url, cfg.api_key);
+          refreshUsage(cfg.base_url, cfg.api_key, cfg.active_profile_id);
         }
       })
       .catch(() => {
@@ -211,19 +353,32 @@ export const App: React.FC = () => {
     setApiKey(params.apiKey);
     setModel(params.model);
     setEnableFeatures(params.enableFeatures);
-    if (params.verifyResult?.ok) {
-      setModels(params.verifyResult.models);
-      setUsage(params.verifyResult.usage);
-      setVerifyError(null);
-    } else {
-      refreshUsage(params.baseUrl, params.apiKey);
-    }
     const [cfg, vault] = await Promise.all([
       readExistingConfig(),
       listAccountProfiles(),
     ]);
     applyConfigToState(cfg);
     setProfiles(vault.profiles);
+    if (params.verifyResult?.ok) {
+      setModels(params.verifyResult.models);
+      setUsage(params.verifyResult.usage);
+      setVerifyError(null);
+      if (cfg.active_profile_id) {
+        setUsageCache((prev) => ({
+          ...prev,
+          [cfg.active_profile_id as string]: {
+            loading: false,
+            result: params.verifyResult,
+            error: null,
+            checkedAt:
+              params.verifyResult?.usage?.synced_at ||
+              new Date().toLocaleTimeString(),
+          },
+        }));
+      }
+    } else if (cfg.active_mode !== "official" && cfg.api_key) {
+      refreshUsage(cfg.base_url, cfg.api_key, cfg.active_profile_id);
+    }
   };
 
   const handleSwitchProfile = async (
@@ -249,7 +404,11 @@ export const App: React.FC = () => {
         setVerifyError(null);
       } else if (res.config.api_key) {
         setModels(p.relay?.cached_models?.length ? p.relay.cached_models : []);
-        refreshUsage(res.config.base_url, res.config.api_key);
+        refreshUsage(
+          res.config.base_url,
+          res.config.api_key,
+          res.config.active_profile_id
+        );
       }
       showToast(res.message, "success");
     } catch (err) {
@@ -318,10 +477,151 @@ export const App: React.FC = () => {
       const vault = await deleteAccountProfile(id);
       setProfiles(vault.profiles);
       setActiveProfileId(vault.active_profile_id);
-      showToast("已从本地通行证切换台移除", "info");
+      setUsageCache((prev) => {
+        if (!(id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[id];
+        return copy;
+      });
+      showToast("已从本地账号仓移除", "info");
     } catch (err) {
       showToast(String(err), "error");
     }
+  };
+
+  const handleUpdateProfile = async (params: {
+    id: string;
+    label?: string;
+    pinned?: boolean;
+    preferredModel?: string;
+    providerName?: string;
+    baseUrl?: string;
+    apiKey?: string;
+    model?: string;
+    cachedModels?: string[];
+  }) => {
+    try {
+      const res = await updateAccountProfile({
+        ...params,
+        enableFeatures,
+      });
+      applyConfigToState(res.config);
+      setProfiles(res.vault.profiles);
+      if (params.apiKey !== undefined || params.baseUrl !== undefined) {
+        setUsageCache((prev) => {
+          if (!(params.id in prev)) return prev;
+          const copy = { ...prev };
+          delete copy[params.id];
+          return copy;
+        });
+      }
+      if (
+        res.resynced_disk &&
+        res.config.active_mode !== "official" &&
+        res.config.api_key
+      ) {
+        refreshUsage(
+          res.config.base_url,
+          res.config.api_key,
+          res.config.active_profile_id
+        );
+      } else if (
+        (params.apiKey !== undefined || params.baseUrl !== undefined) &&
+        res.profile.kind === "nuviora" &&
+        res.profile.relay?.api_key
+      ) {
+        handleRefreshSingleProfileUsage(res.profile);
+      }
+      if (params.pinned !== undefined && !params.label && !params.apiKey && !params.baseUrl && !params.model && !params.providerName) {
+        showToast(
+          params.pinned
+            ? `已将「${res.profile.label}」置顶到工作台快捷切换！`
+            : `已取消「${res.profile.label}」的快捷置顶`,
+          "info"
+        );
+      } else {
+        showToast(
+          res.resynced_disk
+            ? `已保存「${res.profile.label}」并实时同步到 Codex 配置！`
+            : `已更新「${res.profile.label}」！`,
+          "success"
+        );
+      }
+    } catch (err) {
+      showToast(String(err), "error");
+      throw err;
+    }
+  };
+
+  const handleUpdateRelaySite = async (params: {
+    oldBaseUrl: string;
+    newProviderName?: string;
+    newBaseUrl?: string;
+  }) => {
+    try {
+      const res = await updateRelaySite({
+        ...params,
+        enableFeatures,
+      });
+      applyConfigToState(res.config);
+      setProfiles(res.vault.profiles);
+      if (params.newBaseUrl !== undefined) {
+        const affectedIds = new Set(
+          res.vault.profiles
+            .filter((p) => p.kind === "custom")
+            .map((p) => p.id)
+        );
+        setUsageCache((prev) => {
+          let changed = false;
+          const copy = { ...prev };
+          for (const id of affectedIds) {
+            if (id in copy) {
+              delete copy[id];
+              changed = true;
+            }
+          }
+          return changed ? copy : prev;
+        });
+      }
+      if (
+        res.resynced_disk &&
+        res.config.active_mode !== "official" &&
+        res.config.api_key
+      ) {
+        refreshUsage(
+          res.config.base_url,
+          res.config.api_key,
+          res.config.active_profile_id
+        );
+      }
+      showToast(
+        `已批量更新该站点下 ${res.updated_count} 把密钥配置${
+          res.resynced_disk ? "，并已同步到当前 Codex！" : "！"
+        }`,
+        "success"
+      );
+    } catch (err) {
+      showToast(String(err), "error");
+      throw err;
+    }
+  };
+
+  const handlePrepareNextOfficialLogin = async () => {
+    try {
+      const res = await prepareNextOfficialLogin(true);
+      applyConfigToState(res.config);
+      setProfiles(res.vault.profiles);
+      showToast(res.message, "success");
+      return { backedUpProfile: res.backed_up_profile };
+    } catch (err) {
+      showToast(String(err), "error");
+      throw err;
+    }
+  };
+
+  const goToAccountsTab = (bay?: AccountKind) => {
+    setAccountsInitialBay(bay || activeMode);
+    setActiveTab("accounts");
   };
 
   const handleLaunchCodex = async () => {
@@ -385,7 +685,7 @@ export const App: React.FC = () => {
                 Nuviora Hub
               </span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
-                v{sysInfo?.app_version || "1.4.0"}
+                v{sysInfo?.app_version || "1.5.0"}
               </span>
             </div>
           </div>
@@ -412,11 +712,11 @@ export const App: React.FC = () => {
           </span>
         </div>
 
-        {/* Center: Clean 2-Tab SaaS Switcher */}
+        {/* Center: Clean 3-Tab SaaS Switcher */}
         <nav className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/70">
           <button
             onClick={() => setActiveTab("workspace")}
-            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
               activeTab === "workspace"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -426,8 +726,27 @@ export const App: React.FC = () => {
             工作台
           </button>
           <button
+            onClick={() => {
+              setAccountsInitialBay(undefined);
+              setActiveTab("accounts");
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              activeTab === "accounts"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5 text-emerald-600" />
+            账号与中转
+            {profiles.length > 0 && (
+              <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">
+                {profiles.length}
+              </span>
+            )}
+          </button>
+          <button
             onClick={() => setActiveTab("skills")}
-            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
               activeTab === "skills"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -476,10 +795,10 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Fluid Full-Width Main Content */}
+      {/* Fluid Full-Width Main Content (Keep Workspace & Accounts mounted via CSS hidden to preserve wizard & download progress!) */}
       <main className="flex-1 overflow-y-auto">
         <div className="w-full max-w-[1400px] mx-auto px-6 py-5">
-          {activeTab === "workspace" ? (
+          <div className={activeTab === "workspace" ? "" : "hidden"}>
             <WorkspaceTab
               sysInfo={sysInfo}
               codexState={codexState}
@@ -502,8 +821,11 @@ export const App: React.FC = () => {
               profiles={profiles}
               installedSkills={installedSkills}
               portalUrl={portalUrl}
+              autoRestartOnSwitch={autoRestartOnSwitch}
+              onToggleAutoRestart={handleToggleAutoRestart}
+              usageCache={usageCache}
               onRefreshDetect={refreshDetect}
-              onRefreshUsage={refreshUsage}
+              onRefreshUsage={(b, k) => refreshUsage(b, k, activeProfileId)}
               onRefreshVault={loadVault}
               onRefreshSkills={loadSkills}
               onConfigSaved={handleConfigSaved}
@@ -513,11 +835,40 @@ export const App: React.FC = () => {
               onCaptureOfficial={handleCaptureOfficial}
               onSaveRelayAccount={handleSaveRelayAccount}
               onDeleteProfile={handleDeleteProfile}
+              onGoAccounts={goToAccountsTab}
               onGoSkills={() => setActiveTab("skills")}
               onOpenSupport={openSupport}
               onNotify={showToast}
             />
-          ) : (
+          </div>
+          <div className={activeTab === "accounts" ? "" : "hidden"}>
+            <AccountsHubTab
+              codexState={codexState}
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              activeMode={activeMode}
+              initialBay={accountsInitialBay}
+              officialAuthPresent={officialAuthPresent}
+              officialEmailMasked={officialEmailMasked}
+              officialPlanLabel={officialPlanLabel}
+              autoRestartOnSwitch={autoRestartOnSwitch}
+              onToggleAutoRestart={handleToggleAutoRestart}
+              usageCache={usageCache}
+              batchRefreshingNuviora={batchRefreshingNuviora}
+              onRefreshSingleProfileUsage={handleRefreshSingleProfileUsage}
+              onBatchRefreshNuvioraUsage={handleBatchRefreshNuvioraUsage}
+              onSwitchProfile={handleSwitchProfile}
+              onCaptureOfficial={handleCaptureOfficial}
+              onPrepareNextOfficialLogin={handlePrepareNextOfficialLogin}
+              onSaveRelayAccount={handleSaveRelayAccount}
+              onUpdateProfile={handleUpdateProfile}
+              onUpdateRelaySite={handleUpdateRelaySite}
+              onDeleteProfile={handleDeleteProfile}
+              onGoWorkspace={() => setActiveTab("workspace")}
+              onOpenSupport={openSupport}
+            />
+          </div>
+          {activeTab === "skills" && (
             <SkillMarketTab
               catalog={catalog}
               loading={skillsLoading}

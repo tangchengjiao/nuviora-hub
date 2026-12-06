@@ -12,12 +12,15 @@ import type {
   KeyProfile,
   LocalInstalledSkill,
   LocalInstallerCandidate,
+  PrepareOfficialLoginResult,
   SkillCatalogResponse,
   SkillHubInstallResult,
   SkillHubSearchResponse,
   SwitchAccountResult,
   SystemInfo,
   ToolboxUpdateInfo,
+  UpdateProfileResult,
+  UpdateRelaySiteResult,
   VerifyResult,
 } from "../types";
 
@@ -149,20 +152,37 @@ const MOCK_SKILLS: SkillCatalogResponse = {
 };
 
 // Interactive stateful mock vault for browser preview QA
-let mockActiveProfileId = "nuv_main";
+let mockActiveProfileId: string | null = "nuv_main";
 let mockProfiles: AccountProfile[] = [
   {
     id: "off_prolite",
     kind: "official",
-    label: "官方会员 · Pro Lite",
-    updated_at: "2026-12-05 15:20",
+    label: "主力官方 Pro 号",
+    updated_at: "2026-12-06 09:20",
+    pinned: true,
     official: {
       email_masked: "al***@gmail.com",
       plan_type: "prolite",
       plan_label: "Pro Lite",
       account_id: "acct_demo_prolite",
       snapshot_file: "off_prolite.auth.json",
-      last_refresh: "2026-12-05T07:20:00Z",
+      last_refresh: "2026-12-06T01:20:00Z",
+      preferred_model: "gpt-6.2-sol",
+    },
+  },
+  {
+    id: "off_team",
+    kind: "official",
+    label: "公司 Team 协作号",
+    updated_at: "2026-12-05 21:10",
+    pinned: false,
+    official: {
+      email_masked: "wo***@company.io",
+      plan_type: "team",
+      plan_label: "Team",
+      account_id: "acct_demo_team",
+      snapshot_file: "off_team.auth.json",
+      last_refresh: "2026-12-05T13:10:00Z",
       preferred_model: "gpt-6.2-sol",
     },
   },
@@ -170,7 +190,8 @@ let mockProfiles: AccountProfile[] = [
     id: "nuv_main",
     kind: "nuviora",
     label: "诺维主力钱包",
-    updated_at: "2026-12-05 15:18",
+    updated_at: "2026-12-06 09:18",
+    pinned: true,
     relay: {
       provider_id: "nuviora",
       provider_name: "Nuviora AI",
@@ -188,20 +209,77 @@ let mockProfiles: AccountProfile[] = [
     },
   },
   {
-    id: "cus_openrouter",
+    id: "nuv_trial",
+    kind: "nuviora",
+    label: "体验测试限额 Key",
+    updated_at: "2026-12-05 18:30",
+    pinned: false,
+    relay: {
+      provider_id: "nuviora",
+      provider_name: "Nuviora AI",
+      base_url: "https://api.nuviora.pro/v1",
+      api_key: "sk-demo-limit-1usd-trial",
+      model: "gpt-6.1-sol",
+      cached_models: [
+        "gpt-6.1-sol",
+        "gpt-6.2-astra-pro",
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+      ],
+    },
+  },
+  {
+    id: "cus_oneapi_1",
     kind: "custom",
-    label: "自建 OneAPI 节点",
-    updated_at: "2026-12-05 14:40",
+    label: "电商出图专用 Key",
+    updated_at: "2026-12-05 16:40",
+    pinned: true,
     relay: {
       provider_id: "relay_oneapi",
-      provider_name: "My OneAPI",
+      provider_name: "自建 OneAPI 高速站",
       base_url: "https://relay.example.com/v1",
-      api_key: "sk-demo-thirdparty-node-key",
+      api_key: "sk-demo-thirdparty-node-key-1",
       model: "gpt-6.2-astra",
       cached_models: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol"],
     },
   },
+  {
+    id: "cus_oneapi_2",
+    kind: "custom",
+    label: "文案写作备用 Key",
+    updated_at: "2026-12-05 14:15",
+    pinned: false,
+    relay: {
+      provider_id: "relay_oneapi",
+      provider_name: "自建 OneAPI 高速站",
+      base_url: "https://relay.example.com/v1",
+      api_key: "sk-demo-thirdparty-node-key-2",
+      model: "gpt-6.1-sol",
+      cached_models: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol"],
+    },
+  },
+  {
+    id: "cus_openrouter_1",
+    kind: "custom",
+    label: "OpenRouter 聚合主钥",
+    updated_at: "2026-12-05 11:05",
+    pinned: false,
+    relay: {
+      provider_id: "relay_openrouter",
+      provider_name: "OpenRouter 国际聚合",
+      base_url: "https://openrouter.ai/api/v1",
+      api_key: "sk-or-v1-demo-key-9999",
+      model: "gpt-6.2-sol",
+      cached_models: ["gpt-6.2-sol", "gpt-6.1-sol"],
+    },
+  },
 ];
+
+function normMockBaseUrl(u: string): string {
+  const t = u.trim().replace(/\/+$/, "");
+  if (!t) return "https://api.nuviora.pro/v1";
+  return t.endsWith("/v1") ? t : `${t}/v1`;
+}
 
 function buildMockConfig(): ExistingConfig {
   const active =
@@ -256,7 +334,7 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   if (!isTauriEnv()) {
     return {
       os: "windows",
-      app_version: "1.4.0",
+      app_version: "1.5.0",
       config_path: "C:\\Users\\Demo\\.codex\\config.toml",
       skills_dir: "C:\\Users\\Demo\\.codex\\skills",
       default_base_url: "https://api.nuviora.pro/v1",
@@ -453,13 +531,164 @@ export async function captureCurrentOfficialAccount(
   label?: string
 ): Promise<AccountVaultView> {
   if (!isTauriEnv()) {
-    const existing = mockProfiles.find((p) => p.kind === "official");
-    if (existing && label?.trim()) {
-      existing.label = label.trim();
+    const newId = `off_${Date.now()}`;
+    if (mockActiveProfileId === null) {
+      mockProfiles = [
+        {
+          id: newId,
+          kind: "official",
+          label: label?.trim() || "新收录官方会员号",
+          updated_at: "2026-12-06 10:05",
+          pinned: false,
+          official: {
+            email_masked: "ne***@gmail.com",
+            plan_type: "plus",
+            plan_label: "Plus",
+            account_id: `acct_${Date.now()}`,
+            snapshot_file: `${newId}.auth.json`,
+            last_refresh: new Date().toISOString(),
+            preferred_model: "gpt-6.2-sol",
+          },
+        },
+        ...mockProfiles,
+      ];
+      mockActiveProfileId = newId;
+    } else {
+      const existing = mockProfiles.find((p) => p.kind === "official");
+      if (existing && label?.trim()) {
+        existing.label = label.trim();
+      }
     }
     return buildMockVaultView();
   }
   return invoke<AccountVaultView>("capture_current_official_account", { label });
+}
+
+export async function updateAccountProfile(params: {
+  id: string;
+  label?: string;
+  pinned?: boolean;
+  preferredModel?: string;
+  providerName?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  model?: string;
+  cachedModels?: string[];
+  enableFeatures?: boolean;
+}): Promise<UpdateProfileResult> {
+  if (!isTauriEnv()) {
+    const idx = mockProfiles.findIndex((p) => p.id === params.id);
+    if (idx === -1) throw new Error("未找到要编辑的通行证配置");
+    const cur = mockProfiles[idx];
+    const next: AccountProfile = {
+      ...cur,
+      label: params.label?.trim() || cur.label,
+      pinned: params.pinned !== undefined ? params.pinned : cur.pinned,
+      updated_at: "2026-12-06 10:12",
+      official: cur.official
+        ? {
+            ...cur.official,
+            preferred_model:
+              params.preferredModel !== undefined
+                ? params.preferredModel.trim() || null
+                : cur.official.preferred_model,
+          }
+        : cur.official,
+      relay: cur.relay
+        ? {
+            ...cur.relay,
+            provider_name:
+              params.providerName?.trim() || cur.relay.provider_name,
+            base_url: params.baseUrl
+              ? normMockBaseUrl(params.baseUrl)
+              : cur.relay.base_url,
+            api_key: params.apiKey?.trim() || cur.relay.api_key,
+            model: params.model?.trim() || cur.relay.model,
+            cached_models:
+              params.cachedModels && params.cachedModels.length > 0
+                ? params.cachedModels
+                : cur.relay.cached_models,
+          }
+        : cur.relay,
+    };
+    mockProfiles = mockProfiles.map((p) => (p.id === params.id ? next : p));
+    return {
+      profile: next,
+      vault: buildMockVaultView(),
+      config: buildMockConfig(),
+      resynced_disk: mockActiveProfileId === params.id,
+    };
+  }
+  return invoke<UpdateProfileResult>("update_account_profile", params);
+}
+
+export async function updateRelaySite(params: {
+  oldBaseUrl: string;
+  newProviderName?: string;
+  newBaseUrl?: string;
+  enableFeatures?: boolean;
+}): Promise<UpdateRelaySiteResult> {
+  if (!isTauriEnv()) {
+    const oldNorm = normMockBaseUrl(params.oldBaseUrl);
+    const targetNorm = params.newBaseUrl
+      ? normMockBaseUrl(params.newBaseUrl)
+      : oldNorm;
+    let count = 0;
+    mockProfiles = mockProfiles.map((p) => {
+      if (
+        p.kind === "custom" &&
+        p.relay &&
+        normMockBaseUrl(p.relay.base_url) === oldNorm
+      ) {
+        count += 1;
+        return {
+          ...p,
+          updated_at: "2026-12-06 10:12",
+          relay: {
+            ...p.relay,
+            provider_name:
+              params.newProviderName?.trim() || p.relay.provider_name,
+            base_url: targetNorm,
+          },
+        };
+      }
+      return p;
+    });
+    return {
+      updated_count: count,
+      resynced_disk: true,
+      vault: buildMockVaultView(),
+      config: buildMockConfig(),
+    };
+  }
+  return invoke<UpdateRelaySiteResult>("update_relay_site", params);
+}
+
+export async function prepareNextOfficialLogin(
+  shouldLaunch = true
+): Promise<PrepareOfficialLoginResult> {
+  if (!isTauriEnv()) {
+    const backed =
+      mockProfiles.find(
+        (p) => p.id === mockActiveProfileId && p.kind === "official"
+      ) ||
+      mockProfiles.find((p) => p.kind === "official") ||
+      null;
+    mockActiveProfileId = null;
+    return {
+      ok: true,
+      backed_up_profile: backed,
+      launched: shouldLaunch,
+      vault: buildMockVaultView(),
+      config: buildMockConfig(),
+      message: backed
+        ? `已安全备份原官方号「${backed.label}」；已为你打开 Codex 登录页，请登录下一个官方账号，完成后点「确认收录新官方号」！`
+        : "已为你打开 Codex 登录页，请登录官方账号后点「确认收录新官方号」！",
+    };
+  }
+  return invoke<PrepareOfficialLoginResult>("prepare_next_official_login", {
+    shouldLaunch,
+  });
 }
 
 export async function saveRelayAccount(params: {

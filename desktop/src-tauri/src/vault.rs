@@ -2,7 +2,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use toml_edit::{value as toml_val, DocumentMut, Item, Table};
@@ -66,6 +66,10 @@ pub struct AccountProfile {
     pub kind: AccountKind,
     pub label: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub target_clients: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub official: Option<OfficialMeta>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -80,6 +84,8 @@ pub struct ProfileVault {
     pub managed_provider_ids: Vec<String>,
     #[serde(default)]
     pub profiles: Vec<AccountProfile>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub client_active_profiles: BTreeMap<String, String>,
 }
 
 impl Default for ProfileVault {
@@ -89,6 +95,7 @@ impl Default for ProfileVault {
             active_profile_id: None,
             managed_provider_ids: vec!["nuviora".to_string(), "custom_api".to_string()],
             profiles: vec![],
+            client_active_profiles: BTreeMap::new(),
         }
     }
 }
@@ -158,10 +165,25 @@ pub fn normalize_base_url(raw: &str) -> String {
     if trimmed.is_empty() {
         return DEFAULT_BASE_URL.to_string();
     }
-    if trimmed.ends_with("/v1") {
-        trimmed.to_string()
+    // Lowercase scheme + host so site grouping is case-insensitive while preserving path case
+    let normalized_host = if let Some(scheme_pos) = trimmed.find("://") {
+        let after_scheme = scheme_pos + 3;
+        let path_pos = trimmed[after_scheme..]
+            .find('/')
+            .map(|p| after_scheme + p)
+            .unwrap_or(trimmed.len());
+        format!(
+            "{}{}",
+            trimmed[..path_pos].to_lowercase(),
+            &trimmed[path_pos..]
+        )
     } else {
-        format!("{}/v1", trimmed)
+        trimmed.to_string()
+    };
+    if normalized_host.ends_with("/v1") {
+        normalized_host
+    } else {
+        format!("{}/v1", normalized_host)
     }
 }
 
@@ -887,6 +909,8 @@ pub fn load_or_migrate_vault(codex_dir: &Path) -> ProfileVault {
                 },
                 label: item.label,
                 updated_at: item.updated_at,
+                pinned: false,
+                target_clients: vec![],
                 official: None,
                 relay: Some(RelayMeta {
                     provider_id: pid,
@@ -1032,6 +1056,8 @@ pub fn sync_active_official_snapshot_if_present(
         kind: AccountKind::Official,
         label,
         updated_at: now,
+        pinned: false,
+        target_clients: vec![],
         official: Some(OfficialMeta {
             email_masked: parsed.email_masked,
             plan_type: parsed.plan_type,
@@ -1086,6 +1112,8 @@ pub fn ensure_current_config_enrolled(codex_dir: &Path, vault: &mut ProfileVault
             format!("{} 中转", extract_host(&state.base_url))
         },
         updated_at: now,
+        pinned: false,
+        target_clients: vec![],
         official: None,
         relay: Some(RelayMeta {
             provider_id: state.provider_id,
@@ -1213,18 +1241,34 @@ pub fn detect_active_state(codex_dir: &Path, vault: &ProfileVault) -> ActiveCode
                 "custom".to_string()
             };
 
+            let norm_base = normalize_base_url(&base_url);
             let active_profile_id = vault
-                .profiles
-                .iter()
-                .find(|p| {
-                    p.relay
-                        .as_ref()
-                        .map(|r| {
-                            !api_key.is_empty()
-                                && r.api_key == api_key
-                                && normalize_base_url(&r.base_url) == normalize_base_url(&base_url)
-                        })
-                        .unwrap_or(false)
+                .active_profile_id
+                .as_ref()
+                .and_then(|aid| {
+                    vault.profiles.iter().find(|p| {
+                        &p.id == aid
+                            && p.relay
+                                .as_ref()
+                                .map(|r| {
+                                    !api_key.is_empty()
+                                        && r.api_key == api_key
+                                        && normalize_base_url(&r.base_url) == norm_base
+                                })
+                                .unwrap_or(false)
+                    })
+                })
+                .or_else(|| {
+                    vault.profiles.iter().find(|p| {
+                        p.relay
+                            .as_ref()
+                            .map(|r| {
+                                !api_key.is_empty()
+                                    && r.api_key == api_key
+                                    && normalize_base_url(&r.base_url) == norm_base
+                            })
+                            .unwrap_or(false)
+                    })
                 })
                 .map(|p| p.id.clone());
 
@@ -1572,19 +1616,37 @@ pub fn upsert_relay_profile(
         return Ok(existing.clone());
     }
 
-    let new_profile = AccountProfile {
-        id: format!(
+    let prefix = if resolved_kind == AccountKind::Nuviora {
+        "nuv"
+    } else {
+        "cus"
+    };
+    let mut seq = 0u64;
+    let unique_id = loop {
+        let candidate = format!(
             "{}_{}",
-            if resolved_kind == AccountKind::Nuviora {
-                "nuv"
-            } else {
-                "cus"
-            },
-            Local::now().timestamp_millis()
-        ),
+            prefix,
+            fnv1a_hex(&format!(
+                "{}|{}|{}|{}",
+                base,
+                clean_key,
+                Local::now().timestamp_nanos_opt().unwrap_or(0),
+                seq
+            ))
+        );
+        if !vault.profiles.iter().any(|p| p.id == candidate) {
+            break candidate;
+        }
+        seq += 1;
+    };
+
+    let new_profile = AccountProfile {
+        id: unique_id,
         kind: resolved_kind,
         label: clean_label,
         updated_at: now,
+        pinned: false,
+        target_clients: vec![],
         official: None,
         relay: Some(RelayMeta {
             provider_id: safe_pid,
@@ -1608,6 +1670,443 @@ pub fn build_vault_view(codex_dir: &Path, vault: &ProfileVault) -> AccountVaultV
         catalog_ready: state.catalog_ready,
         profiles: vault.profiles.clone(),
     }
+}
+
+/// Remove a stale `[model_providers.<pid>]` section from `~/.codex/config.toml`
+/// when a relay profile or site changed its `provider_id` while active.
+fn prune_stale_provider_from_toml(codex_dir: &Path, old_pid: &str, new_pid: &str) {
+    if old_pid.is_empty() || old_pid == new_pid {
+        return;
+    }
+    let cfg_path = codex_dir.join("config.toml");
+    let Ok(raw) = fs::read_to_string(&cfg_path) else {
+        return;
+    };
+    let Ok(mut doc) = raw.parse::<DocumentMut>() else {
+        return;
+    };
+    if let Some(tbl) = doc.get_mut("model_providers").and_then(|v| v.as_table_mut()) {
+        tbl.remove(old_pid);
+        let _ = write_atomic(&cfg_path, doc.to_string().as_bytes());
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct UpdateProfilePatch {
+    pub label: Option<String>,
+    pub pinned: Option<bool>,
+    pub preferred_model: Option<String>,
+    pub provider_name: Option<String>,
+    pub base_url: Option<String>,
+    pub api_key: Option<String>,
+    pub model: Option<String>,
+    pub cached_models: Option<Vec<String>>,
+    pub enable_features: Option<bool>,
+}
+
+/// Rename, pin/unpin, or edit an existing account profile in place.
+/// If the edited profile is currently active on disk and an effective config field changed,
+/// immediately re-synchronizes `~/.codex/config.toml` and `nuviora_model_catalog.json`
+/// so no ghost duplicate profile can ever be enrolled.
+pub fn update_account_profile_in_vault(
+    codex_dir: &Path,
+    vault: &mut ProfileVault,
+    id: &str,
+    patch: UpdateProfilePatch,
+) -> Result<(AccountProfile, bool), String> {
+    let live_state = detect_active_state(codex_dir, vault);
+    let is_active = live_state.active_profile_id.as_deref() == Some(id);
+
+    let idx = vault
+        .profiles
+        .iter()
+        .position(|p| p.id == id)
+        .ok_or_else(|| "未找到要编辑的通行证配置".to_string())?;
+
+    let now = Local::now().format("%Y-%m-%d %H:%M").to_string();
+    let kind_before = vault.profiles[idx].kind.clone();
+    let mut effective_changed = false;
+    let mut old_pid_to_prune: Option<String> = None;
+    let mut new_pid_after: Option<String> = None;
+
+    match kind_before {
+        AccountKind::Official => {
+            let p = &mut vault.profiles[idx];
+            if let Some(lbl) = patch.label {
+                let clean = sanitize_single_line(&lbl);
+                if clean.is_empty() {
+                    return Err("账号名称不能为空".to_string());
+                }
+                p.label = clean;
+            }
+            if let Some(pin) = patch.pinned {
+                p.pinned = pin;
+            }
+            if let Some(pm) = patch.preferred_model {
+                let clean_pm = sanitize_single_line(&pm);
+                let next_pm = if clean_pm.is_empty() {
+                    None
+                } else {
+                    Some(clean_pm)
+                };
+                if let Some(off) = p.official.as_mut() {
+                    if off.preferred_model != next_pm {
+                        off.preferred_model = next_pm;
+                        effective_changed = true;
+                    }
+                }
+            }
+            p.updated_at = now;
+        }
+        AccountKind::Nuviora | AccountKind::Custom => {
+            let current_relay = vault.profiles[idx]
+                .relay
+                .clone()
+                .ok_or_else(|| "中转通行证元数据缺失".to_string())?;
+
+            let next_base = match patch.base_url {
+                Some(raw) => {
+                    let s = sanitize_single_line(&raw);
+                    if s.is_empty() {
+                        return Err("中转接口地址不能为空".to_string());
+                    }
+                    normalize_base_url(&s)
+                }
+                None => normalize_base_url(&current_relay.base_url),
+            };
+            let next_key = match patch.api_key {
+                Some(raw) => {
+                    let s = sanitize_single_line(&raw);
+                    if s.is_empty() {
+                        return Err("API 密钥不能为空".to_string());
+                    }
+                    s
+                }
+                None => current_relay.api_key.clone(),
+            };
+
+            // Collision guard against other profiles
+            let has_collision = vault.profiles.iter().any(|other| {
+                other.id != id
+                    && other
+                        .relay
+                        .as_ref()
+                        .map(|r| r.api_key == next_key && normalize_base_url(&r.base_url) == next_base)
+                        .unwrap_or(false)
+            });
+            if has_collision {
+                return Err("该接口地址下已存在相同的 API 密钥，无需重复添加".to_string());
+            }
+
+            let next_kind = if is_nuviora_url(&next_base) {
+                AccountKind::Nuviora
+            } else {
+                AccountKind::Custom
+            };
+            let base_changed = normalize_base_url(&current_relay.base_url) != next_base;
+            let next_pid = if base_changed {
+                sanitize_provider_id(None, &next_base)
+            } else {
+                sanitize_provider_id(Some(&current_relay.provider_id), &next_base)
+            };
+
+            if !vault.managed_provider_ids.contains(&current_relay.provider_id) {
+                vault.managed_provider_ids.push(current_relay.provider_id.clone());
+            }
+            if !vault.managed_provider_ids.contains(&next_pid) {
+                vault.managed_provider_ids.push(next_pid.clone());
+            }
+
+            let next_pname = match patch.provider_name {
+                Some(raw) => {
+                    let s = sanitize_single_line(&raw);
+                    if s.is_empty() {
+                        if next_kind == AccountKind::Nuviora {
+                            "Nuviora AI".to_string()
+                        } else {
+                            format!("{} 中转", extract_host(&next_base))
+                        }
+                    } else {
+                        s
+                    }
+                }
+                None => {
+                    if base_changed {
+                        if next_kind == AccountKind::Nuviora {
+                            "Nuviora AI".to_string()
+                        } else {
+                            format!("{} 中转", extract_host(&next_base))
+                        }
+                    } else {
+                        current_relay.provider_name.clone()
+                    }
+                }
+            };
+
+            let next_model = match patch.model {
+                Some(raw) => {
+                    let s = sanitize_single_line(&raw);
+                    if s.is_empty() {
+                        DEFAULT_MODEL.to_string()
+                    } else {
+                        s
+                    }
+                }
+                None => current_relay.model.clone(),
+            };
+
+            let next_cached_models = match patch.cached_models {
+                Some(list) if !list.is_empty() => list,
+                _ => current_relay.cached_models.clone(),
+            };
+
+            if base_changed
+                || next_key != current_relay.api_key
+                || next_model != current_relay.model
+                || next_pname != current_relay.provider_name
+            {
+                effective_changed = true;
+            }
+            if current_relay.provider_id != next_pid {
+                old_pid_to_prune = Some(current_relay.provider_id.clone());
+                new_pid_after = Some(next_pid.clone());
+            }
+
+            let p = &mut vault.profiles[idx];
+            if let Some(lbl) = patch.label {
+                let clean = sanitize_single_line(&lbl);
+                if clean.is_empty() {
+                    return Err("备注名称不能为空".to_string());
+                }
+                p.label = clean;
+            }
+            if let Some(pin) = patch.pinned {
+                p.pinned = pin;
+            }
+            p.kind = next_kind;
+            p.updated_at = now;
+            p.relay = Some(RelayMeta {
+                provider_id: next_pid,
+                provider_name: next_pname,
+                base_url: next_base,
+                api_key: next_key,
+                model: next_model,
+                cached_models: next_cached_models,
+            });
+        }
+    }
+
+    let mut resynced_disk = false;
+    if is_active && effective_changed {
+        let enable_feat = patch.enable_features.unwrap_or(live_state.enable_features);
+        let _ = switch_profile_on_disk(codex_dir, vault, id, enable_feat, None)?;
+        if let (Some(old_pid), Some(new_pid)) = (old_pid_to_prune, new_pid_after) {
+            prune_stale_provider_from_toml(codex_dir, &old_pid, &new_pid);
+        }
+        resynced_disk = true;
+    } else {
+        save_vault(codex_dir, vault)?;
+    }
+
+    let updated = vault
+        .profiles
+        .iter()
+        .find(|p| p.id == id)
+        .cloned()
+        .ok_or_else(|| "更新后未找到通行证配置".to_string())?;
+    Ok((updated, resynced_disk))
+}
+
+/// Batch-rename a 3rd-party relay site (`provider_name`) and/or update its `base_url`
+/// across all keys belonging to that site. Refuses to mutate Nuviora's official endpoint.
+pub fn update_relay_site_in_vault(
+    codex_dir: &Path,
+    vault: &mut ProfileVault,
+    old_base_url: &str,
+    new_provider_name: Option<String>,
+    new_base_url: Option<String>,
+    enable_features: Option<bool>,
+) -> Result<(usize, bool), String> {
+    let old_norm = normalize_base_url(old_base_url);
+    if is_nuviora_url(&old_norm) {
+        return Err("诺维官方节点受保护，不支持站点改址操作".to_string());
+    }
+
+    let target_norm = match new_base_url {
+        Some(raw) => {
+            let s = sanitize_single_line(&raw);
+            if s.is_empty() {
+                return Err("站点接口地址不能为空".to_string());
+            }
+            let norm = normalize_base_url(&s);
+            if is_nuviora_url(&norm) {
+                return Err("无法将第三方站点直接改为诺维官方地址，请改用「添加诺维密钥」".to_string());
+            }
+            norm
+        }
+        None => old_norm.clone(),
+    };
+
+    let matched_indices: Vec<usize> = vault
+        .profiles
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| {
+            p.kind == AccountKind::Custom
+                && p.relay
+                    .as_ref()
+                    .map(|r| normalize_base_url(&r.base_url) == old_norm)
+                    .unwrap_or(false)
+        })
+        .map(|(i, _)| i)
+        .collect();
+
+    if matched_indices.is_empty() {
+        return Err("未找到该第三方中转站下的密钥配置".to_string());
+    }
+
+    let base_changed = target_norm != old_norm;
+    if base_changed {
+        let matched_ids: HashSet<String> = matched_indices
+            .iter()
+            .map(|&i| vault.profiles[i].id.clone())
+            .collect();
+        for &i in &matched_indices {
+            if let Some(ref r) = vault.profiles[i].relay {
+                let conflict = vault.profiles.iter().any(|other| {
+                    !matched_ids.contains(&other.id)
+                        && other
+                            .relay
+                            .as_ref()
+                            .map(|or| or.api_key == r.api_key && normalize_base_url(&or.base_url) == target_norm)
+                            .unwrap_or(false)
+                });
+                if conflict {
+                    return Err("目标中转地址下已存在相同的 API 密钥，无法合并改址".to_string());
+                }
+            }
+        }
+    }
+
+    let live_state = detect_active_state(codex_dir, vault);
+    let active_id_in_site = live_state
+        .active_profile_id
+        .as_ref()
+        .filter(|aid| matched_indices.iter().any(|&i| &vault.profiles[i].id == *aid))
+        .cloned();
+
+    let new_pid = sanitize_provider_id(None, &target_norm);
+    if !vault.managed_provider_ids.contains(&new_pid) {
+        vault.managed_provider_ids.push(new_pid.clone());
+    }
+
+    let clean_pname = new_provider_name
+        .map(|s| sanitize_single_line(&s))
+        .filter(|s| !s.is_empty());
+
+    let now = Local::now().format("%Y-%m-%d %H:%M").to_string();
+    let mut old_pids: Vec<String> = Vec::new();
+    for &i in &matched_indices {
+        let p = &mut vault.profiles[i];
+        if let Some(ref mut r) = p.relay {
+            if !vault.managed_provider_ids.contains(&r.provider_id) {
+                vault.managed_provider_ids.push(r.provider_id.clone());
+            }
+            if base_changed && r.provider_id != new_pid {
+                old_pids.push(r.provider_id.clone());
+                r.provider_id = new_pid.clone();
+            }
+            r.base_url = target_norm.clone();
+            if let Some(ref pname) = clean_pname {
+                r.provider_name = pname.clone();
+            } else if base_changed {
+                r.provider_name = format!("{} 中转", extract_host(&target_norm));
+            }
+        }
+        p.updated_at = now.clone();
+    }
+
+    let mut resynced_disk = false;
+    if let Some(ref aid) = active_id_in_site {
+        let enable_feat = enable_features.unwrap_or(live_state.enable_features);
+        let _ = switch_profile_on_disk(codex_dir, vault, aid, enable_feat, None)?;
+        for opid in old_pids {
+            prune_stale_provider_from_toml(codex_dir, &opid, &new_pid);
+        }
+        resynced_disk = true;
+    } else {
+        save_vault(codex_dir, vault)?;
+    }
+
+    Ok((matched_indices.len(), resynced_disk))
+}
+
+/// Phase 1 helper for `prepare_next_official_login`:
+/// If an active official OAuth session exists in `~/.codex/auth.json`, snapshot-saves it
+/// and strictly verifies the snapshot file exists and parses cleanly before any destructive step.
+pub fn backup_and_verify_active_official_snapshot(
+    codex_dir: &Path,
+    vault: &mut ProfileVault,
+) -> Result<Option<AccountProfile>, String> {
+    let captured_id = sync_active_official_snapshot_if_present(codex_dir, vault, None)?;
+    let Some(id) = captured_id else {
+        return Ok(None);
+    };
+    let profile = vault
+        .profiles
+        .iter()
+        .find(|p| p.id == id)
+        .cloned()
+        .ok_or_else(|| "备份校验失败：未在账号仓中找到刚收录的官方账号".to_string())?;
+    let meta = profile
+        .official
+        .as_ref()
+        .ok_or_else(|| "备份校验失败：官方账号元数据缺失".to_string())?;
+    let snap_path = codex_dir.join(SNAPSHOTS_DIR_NAME).join(&meta.snapshot_file);
+    let snap_bytes = fs::read(&snap_path)
+        .map_err(|_| "安全拦截：无法验证官方账号快照落盘，已取消切号登录以防账号丢失".to_string())?;
+    if snap_bytes.len() <= 20 || parse_official_auth_bytes(&snap_bytes).is_none() {
+        return Err("安全拦截：官方账号快照内容校验失败，已取消操作".to_string());
+    }
+    save_vault(codex_dir, vault)?;
+    Ok(Some(profile))
+}
+
+/// Phase 3 helper for `prepare_next_official_login` (called AFTER Codex process has been stopped):
+/// Re-verifies snapshot backup, writes clean Official `config.toml`, removes `~/.codex/auth.json`
+/// so the next launch of Codex lands directly on the ChatGPT sign-in page, and clears active pointer.
+pub fn clear_active_official_for_next_login(
+    codex_dir: &Path,
+    vault: &mut ProfileVault,
+) -> Result<Option<AccountProfile>, String> {
+    fs::create_dir_all(codex_dir).map_err(|e| format!("创建配置目录失败: {}", e))?;
+    let backed_up = backup_and_verify_active_official_snapshot(codex_dir, vault)?;
+
+    let config_path = codex_dir.join("config.toml");
+    let auth_path = codex_dir.join("auth.json");
+
+    let existing_toml = fs::read_to_string(&config_path).ok();
+    if config_path.exists() {
+        let _ = fs::copy(&config_path, codex_dir.join("config.toml.bak"));
+    }
+
+    let official_models = read_official_models_from_cache(codex_dir);
+    let clean_official_toml = apply_official_toml(
+        existing_toml.as_deref(),
+        &vault.managed_provider_ids,
+        &official_models,
+        None,
+    );
+    write_atomic(&config_path, clean_official_toml.as_bytes())?;
+
+    if auth_path.exists() {
+        fs::remove_file(&auth_path)
+            .map_err(|e| format!("清理当前登录态准备登录新账号失败（请先关闭 Codex 再试）: {}", e))?;
+    }
+
+    vault.active_profile_id = None;
+    save_vault(codex_dir, vault)?;
+    Ok(backed_up)
 }
 
 // ============================================================================
@@ -2000,5 +2499,255 @@ command = "npx"
         assert!(!out.contains("model_catalog_json"));
         assert!(out.contains("model = \"gpt-6.2-sol\""));
         assert!(out.contains("[mcp_servers.keep]"));
+    }
+
+    #[test]
+    fn test_update_account_profile_active_resync_and_collision_guard() {
+        let dir = make_temp_dir("update_profile");
+        let mut vault = ProfileVault::default();
+
+        let p1 = upsert_relay_profile(
+            &mut vault,
+            None,
+            AccountKind::Nuviora,
+            "诺维主号".to_string(),
+            None,
+            None,
+            "https://api.nuviora.pro/v1".to_string(),
+            "sk-nuv-111111".to_string(),
+            "gpt-6.1-sol".to_string(),
+            None,
+        )
+        .unwrap();
+        let p2 = upsert_relay_profile(
+            &mut vault,
+            None,
+            AccountKind::Nuviora,
+            "诺维备号".to_string(),
+            None,
+            None,
+            "https://api.nuviora.pro/v1".to_string(),
+            "sk-nuv-222222".to_string(),
+            "gpt-6.1-sol".to_string(),
+            None,
+        )
+        .unwrap();
+
+        assert_ne!(p1.id, p2.id);
+        switch_profile_on_disk(&dir, &mut vault, &p1.id, true, None).unwrap();
+
+        // Pin + rename only -> should NOT resync disk
+        let (u1, resync1) = update_account_profile_in_vault(
+            &dir,
+            &mut vault,
+            &p1.id,
+            UpdateProfilePatch {
+                label: Some("主力大额钱包".to_string()),
+                pinned: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(u1.label, "主力大额钱包");
+        assert!(u1.pinned);
+        assert!(!resync1);
+
+        // Upsert by same key must preserve pinned = true
+        let re_upserted = upsert_relay_profile(
+            &mut vault,
+            Some(p1.id.clone()),
+            AccountKind::Nuviora,
+            "主力大额钱包".to_string(),
+            None,
+            None,
+            "https://api.nuviora.pro/v1".to_string(),
+            "sk-nuv-111111".to_string(),
+            "gpt-6.1-sol".to_string(),
+            None,
+        )
+        .unwrap();
+        assert!(re_upserted.pinned);
+
+        // Collision guard: changing p1 key to p2's key must fail
+        let collision = update_account_profile_in_vault(
+            &dir,
+            &mut vault,
+            &p1.id,
+            UpdateProfilePatch {
+                api_key: Some("sk-nuv-222222".to_string()),
+                ..Default::default()
+            },
+        );
+        assert!(collision.is_err());
+
+        // Changing active profile's api_key + model MUST resync config.toml so no ghost profile appears
+        let (u2, resync2) = update_account_profile_in_vault(
+            &dir,
+            &mut vault,
+            &p1.id,
+            UpdateProfilePatch {
+                api_key: Some("sk-nuv-999999".to_string()),
+                model: Some("gpt-6.2-sol".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(resync2);
+        assert_eq!(u2.relay.as_ref().unwrap().api_key, "sk-nuv-999999");
+        let cfg_raw = fs::read_to_string(dir.join("config.toml")).unwrap();
+        assert!(cfg_raw.contains("sk-nuv-999999"));
+        assert!(cfg_raw.contains("model = \"gpt-6.2-sol\""));
+        ensure_current_config_enrolled(&dir, &mut vault);
+        assert_eq!(vault.profiles.len(), 2);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_update_relay_site_batch_sync_and_nuviora_protection() {
+        let dir = make_temp_dir("update_site");
+        let mut vault = ProfileVault::default();
+
+        // Protect Nuviora URL
+        let nuv_err = update_relay_site_in_vault(
+            &dir,
+            &mut vault,
+            "https://api.nuviora.pro/v1",
+            Some("改名".to_string()),
+            None,
+            None,
+        );
+        assert!(nuv_err.is_err());
+
+        let c1 = upsert_relay_profile(
+            &mut vault,
+            None,
+            AccountKind::Custom,
+            "公司一号Key".to_string(),
+            Some("老站点".to_string()),
+            None,
+            "https://old-relay.example.com/v1".to_string(),
+            "sk-c1".to_string(),
+            "gpt-6.1-sol".to_string(),
+            None,
+        )
+        .unwrap();
+        let c2 = upsert_relay_profile(
+            &mut vault,
+            None,
+            AccountKind::Custom,
+            "公司二号Key".to_string(),
+            Some("老站点".to_string()),
+            None,
+            "https://old-relay.example.com".to_string(),
+            "sk-c2".to_string(),
+            "gpt-6.1-sol".to_string(),
+            None,
+        )
+        .unwrap();
+        let old_pid = c1.relay.as_ref().unwrap().provider_id.clone();
+
+        switch_profile_on_disk(&dir, &mut vault, &c1.id, true, None).unwrap();
+
+        let (cnt, resynced) = update_relay_site_in_vault(
+            &dir,
+            &mut vault,
+            "https://old-relay.example.com",
+            Some("自建高速站".to_string()),
+            Some("https://new-relay.example.com/v1".to_string()),
+            Some(true),
+        )
+        .unwrap();
+        assert_eq!(cnt, 2);
+        assert!(resynced);
+        assert!(vault.managed_provider_ids.contains(&old_pid));
+
+        let updated_c2 = vault.profiles.iter().find(|p| p.id == c2.id).unwrap();
+        assert_eq!(updated_c2.relay.as_ref().unwrap().provider_name, "自建高速站");
+        assert_eq!(
+            updated_c2.relay.as_ref().unwrap().base_url,
+            "https://new-relay.example.com/v1"
+        );
+
+        let cfg_raw = fs::read_to_string(dir.join("config.toml")).unwrap();
+        assert!(cfg_raw.contains("https://new-relay.example.com/v1"));
+        assert!(!cfg_raw.contains(&format!("[model_providers.{}]", old_pid)));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_prepare_next_official_login_backup_cancel_restore_and_second_capture() {
+        let dir = make_temp_dir("next_official");
+        let mut vault = ProfileVault::default();
+
+        // Seed Official Account #1
+        let auth1 = make_official_auth_json(
+            "first@gmail.com",
+            "pro",
+            "acct-off-1",
+            "rt_first_1",
+            "2026-12-06T01:00:00Z",
+        );
+        fs::write(dir.join("auth.json"), &auth1).unwrap();
+
+        // Prepare login for #2 -> backs up #1, creates initial backup, removes active auth.json
+        let backed = clear_active_official_for_next_login(&dir, &mut vault)
+            .unwrap()
+            .unwrap();
+        assert_eq!(backed.kind, AccountKind::Official);
+        assert!(dir.join(INITIAL_AUTH_BACKUP).exists());
+        assert!(!dir.join("auth.json").exists());
+        assert_eq!(vault.active_profile_id, None);
+
+        // Scenario A: user cancels and 1-click restores Account #1!
+        switch_profile_on_disk(&dir, &mut vault, &backed.id, true, None).unwrap();
+        assert_eq!(fs::read(dir.join("auth.json")).unwrap(), auth1);
+
+        // Scenario B: user prepares again and signs in Official Account #2!
+        let _ = clear_active_official_for_next_login(&dir, &mut vault).unwrap();
+        let auth2 = make_official_auth_json(
+            "second@gmail.com",
+            "team",
+            "acct-off-2",
+            "rt_second_2",
+            "2026-12-06T02:00:00Z",
+        );
+        fs::write(dir.join("auth.json"), &auth2).unwrap();
+        let id2 = sync_active_official_snapshot_if_present(&dir, &mut vault, Some("公司 Team 号"))
+            .unwrap()
+            .unwrap();
+        assert_ne!(id2, backed.id);
+        assert_eq!(vault.profiles.len(), 2);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_v1_4_json_deserializes_with_v1_5_defaults() {
+        let v14_json = r#"{
+            "schema_version": 2,
+            "active_profile_id": "nuv_1",
+            "managed_provider_ids": ["nuviora"],
+            "profiles": [{
+                "id": "nuv_1",
+                "kind": "nuviora",
+                "label": "旧版密钥",
+                "updated_at": "2026-12-05 12:00",
+                "relay": {
+                    "provider_id": "nuviora",
+                    "provider_name": "Nuviora AI",
+                    "base_url": "https://api.nuviora.pro/v1",
+                    "api_key": "sk-old",
+                    "model": "gpt-6.1-sol",
+                    "cached_models": []
+                }
+            }]
+        }"#;
+        let parsed: ProfileVault = serde_json::from_str(v14_json).unwrap();
+        assert_eq!(parsed.profiles.len(), 1);
+        assert!(!parsed.profiles[0].pinned);
+        assert!(parsed.profiles[0].target_clients.is_empty());
+        assert!(parsed.client_active_profiles.is_empty());
     }
 }
