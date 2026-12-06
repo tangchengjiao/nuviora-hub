@@ -72,8 +72,7 @@ jobs:
                       "published_at": datetime.date.today().isoformat(),
                       "release_page": rel.get("html_url", f"https://github.com/{repo}/releases/tag/{tag}"),
                       "mirrors": [
-                          {"id": "cn1", "label": "国内加速 1", "prefix": "https://ghfast.top/"},
-                          {"id": "cn2", "label": "国内加速 2", "prefix": "https://gh-proxy.com/"},
+                          {"id": "cn_direct", "label": "国内高速直连", "base_url": "http://39.100.73.101:8087/releases/"},
                           {"id": "gh", "label": "GitHub 原链", "prefix": ""}
                       ],
                       "assets": assets

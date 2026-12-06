@@ -26,6 +26,8 @@ pub const MAC_OFFICIAL_DMG_URL: &str =
 #[allow(dead_code)]
 pub const DEFAULT_MAC_TEAM_ID: &str = "2DC432GLL2";
 
+const MANIFEST_CN_SERVER_URL: &str =
+    "http://39.100.73.101:8087/release-manifest.json";
 const MANIFEST_PRIMARY_URL: &str =
     "https://tangchengjiao.github.io/nuviora-hub/release-manifest.json";
 const MANIFEST_JSDELIVR_URL: &str =
@@ -79,7 +81,11 @@ pub fn format_eta_zh(remaining_bytes: u64, speed_mb_s: f64) -> String {
 
 pub async fn fetch_remote_codex_config(my_gen: u64) -> CodexRemoteConfig {
     let mut cfg = CodexRemoteConfig::default();
-    let urls = [MANIFEST_PRIMARY_URL, MANIFEST_JSDELIVR_URL];
+    let urls = [
+        MANIFEST_CN_SERVER_URL,
+        MANIFEST_PRIMARY_URL,
+        MANIFEST_JSDELIVR_URL,
+    ];
 
     for url in urls {
         if is_gen_cancelled(my_gen) {

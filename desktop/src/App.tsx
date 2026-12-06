@@ -4,6 +4,7 @@ import {
   ArrowUpCircle,
   Blocks,
   CheckCircle2,
+  Compass,
   ExternalLink,
   Headphones,
   Info,
@@ -15,6 +16,7 @@ import { WorkspaceTab } from "./components/WorkspaceTab";
 import { AccountsHubTab } from "./components/AccountsHubTab";
 import { SkillMarketTab } from "./components/SkillMarketTab";
 import { SupportModal } from "./components/SupportModal";
+import { OnboardingWizard } from "./components/OnboardingWizard";
 import type {
   AccountKind,
   AccountProfile,
@@ -72,6 +74,9 @@ export const App: React.FC = () => {
     Record<string, ProfileUsageCacheEntry>
   >({});
   const [batchRefreshingNuviora, setBatchRefreshingNuviora] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardAutoChecked, setWizardAutoChecked] = useState(false);
+  const [showWayfindingTip, setShowWayfindingTip] = useState(false);
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
   const [detecting, setDetecting] = useState(true);
   const [codexState, setCodexState] = useState<CodexDetectResult | null>(null);
@@ -335,9 +340,25 @@ export const App: React.FC = () => {
         if (cfg.active_mode !== "official" && cfg.api_key) {
           refreshUsage(cfg.base_url, cfg.api_key, cfg.active_profile_id);
         }
+        // Auto-open friendly 3-step onboarding wizard ONLY for first-time unconfigured users who haven't skipped
+        const readyNow =
+          !!detected.installed &&
+          (cfg.active_mode === "official" || cfg.api_key.trim().length > 0);
+        let skipped = false;
+        try {
+          skipped =
+            window.localStorage.getItem("nuviora_wizard_skipped_v1") === "1";
+        } catch {
+          skipped = false;
+        }
+        if (!readyNow && !skipped) {
+          setWizardOpen(true);
+        }
+        setWizardAutoChecked(true);
       })
       .catch(() => {
         setDetecting(false);
+        setWizardAutoChecked(true);
       });
   }, []);
 
@@ -685,7 +706,7 @@ export const App: React.FC = () => {
                 Nuviora Hub
               </span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
-                v{sysInfo?.app_version || "1.5.0"}
+                v{sysInfo?.app_version || "1.6.0"}
               </span>
             </div>
           </div>
@@ -774,6 +795,14 @@ export const App: React.FC = () => {
             </button>
           )}
           <button
+            onClick={() => setWizardOpen(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 text-slate-600 hover:text-blue-700 text-xs font-semibold transition-colors"
+            title="打开 3 步新手启航向导"
+          >
+            <Compass className="w-3.5 h-3.5 text-blue-600" />
+            <span className="hidden lg:inline">新手向导</span>
+          </button>
+          <button
             onClick={() => openSupport("trial")}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
           >
@@ -783,8 +812,7 @@ export const App: React.FC = () => {
           <button
             onClick={() =>
               openExternalUrl(
-                sysInfo?.pages_url ||
-                  "https://tangchengjiao.github.io/nuviora-hub/"
+                sysInfo?.pages_url || "http://39.100.73.101:8087"
               )
             }
             className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-blue-600 transition-colors"
@@ -797,7 +825,48 @@ export const App: React.FC = () => {
 
       {/* Fluid Full-Width Main Content (Keep Workspace & Accounts mounted via CSS hidden to preserve wizard & download progress!) */}
       <main className="flex-1 overflow-y-auto">
-        <div className="w-full max-w-[1400px] mx-auto px-6 py-5">
+        <div className="w-full max-w-[1400px] mx-auto px-6 py-4">
+          {/* Gentle One-Time Wayfinding Tip after Completing Onboarding Wizard */}
+          {showWayfindingTip && activeTab === "workspace" && (
+            <div className="mb-3 rounded-xl bg-blue-50 border border-blue-200/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-950">
+              <div className="flex items-center gap-2">
+                <Compass className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>
+                  <strong>小贴士：</strong>以后多账号切换、改名与批量查额在顶部{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowWayfindingTip(false);
+                      goToAccountsTab();
+                    }}
+                    className="font-bold text-blue-700 underline"
+                  >
+                    「账号与中转」
+                  </button>
+                  ，25 万+ 实战技能在{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowWayfindingTip(false);
+                      setActiveTab("skills");
+                    }}
+                    className="font-bold text-indigo-700 underline"
+                  >
+                    「精选技能库」
+                  </button>
+                  。
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWayfindingTip(false)}
+                className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold"
+              >
+                知道了
+              </button>
+            </div>
+          )}
+
           <div className={activeTab === "workspace" ? "" : "hidden"}>
             <WorkspaceTab
               sysInfo={sysInfo}
@@ -837,6 +906,7 @@ export const App: React.FC = () => {
               onDeleteProfile={handleDeleteProfile}
               onGoAccounts={goToAccountsTab}
               onGoSkills={() => setActiveTab("skills")}
+              onOpenWizard={() => setWizardOpen(true)}
               onOpenSupport={openSupport}
               onNotify={showToast}
             />
@@ -882,10 +952,46 @@ export const App: React.FC = () => {
       {/* Ultra-slim Compliant Footer Strip */}
       <footer className="shrink-0 h-7 px-6 bg-white border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-400">
         <span>
-          诺维 AI · Nuviora Hub · MIT 开源免费 · 官方快照与中转密钥均仅存于本机
+          诺维 AI · Nuviora Hub · 版权所有（仅供个人免费使用）· 官方快照与中转密钥均仅存于本机
         </span>
         <span>独立第三方配置助手，与官方无关联</span>
       </footer>
+
+      {/* 3-Step Interactive Beginner Onboarding Wizard */}
+      {wizardAutoChecked && (
+        <OnboardingWizard
+          open={wizardOpen}
+          sysInfo={sysInfo}
+          codexState={codexState}
+          activeMode={activeMode}
+          activeKey={apiKey}
+          activeBaseUrl={baseUrl}
+          enableFeatures={enableFeatures}
+          onRefreshDetect={refreshDetect}
+          onRefreshSkills={loadSkills}
+          onConfigSaved={handleConfigSaved}
+          onLaunchCodex={handleLaunchCodex}
+          onOpenAddModal={(kind) => goToAccountsTab(kind)}
+          onComplete={() => {
+            try {
+              window.localStorage.setItem("nuviora_wizard_skipped_v1", "1");
+            } catch {
+              // ignore
+            }
+            setWizardOpen(false);
+            setShowWayfindingTip(true);
+          }}
+          onSkip={() => {
+            try {
+              window.localStorage.setItem("nuviora_wizard_skipped_v1", "1");
+            } catch {
+              // ignore
+            }
+            setWizardOpen(false);
+          }}
+          onNotify={showToast}
+        />
+      )}
 
       {/* Support Modal */}
       <SupportModal

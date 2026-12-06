@@ -1,21 +1,33 @@
-MIT License
+Nuviora Hub Proprietary License (All Rights Reserved)
 
-Copyright (c) 2026 Nuviora AI (Nuviora Hub)
+Copyright (c) 2026 Nuviora AI (诺维 AI). All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository is made publicly visible solely for end-user transparency,
+release distribution, and community issue feedback. No open-source license
+is granted.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Permitted Personal Use:
+   End users may download and run official, unmodified binary installers
+   published by Nuviora AI for personal and internal productivity use, free
+   of charge.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Prohibited Actions (Strictly Forbidden Without Prior Written Permission):
+   - Copying, modifying, adapting, translating, or creating derivative works
+     from the source code or assets in this repository;
+   - Redistributing, reselling, repackaging, rebranding, or hosting this
+     software or its source code for third parties;
+   - Using any part of the source code, UI design, installer engine, or
+     assets in another commercial or non-commercial product or service.
+
+3. Trademarks & Third-Party Rights:
+   "Nuviora AI", "Nuviora Hub", and "诺维 AI" are proprietary marks of
+   Nuviora AI. Third-party trademarks and skills referenced by this software
+   belong to their respective owners.
+
+4. Disclaimer:
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED. IN NO EVENT SHALL NUVIORA AI BE LIABLE FOR ANY CLAIM, DAMAGES
+   OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+For licensing or partnership inquiries, contact Nuviora AI official support
+(WeChat: SK10209 / QQ: 2693763435).

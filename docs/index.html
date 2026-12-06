@@ -235,11 +235,28 @@
     }
     .scene-tabs button.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
     .id-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-    .id-btn {
-      border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.09); color: #fff;
-      border-radius: 12px; padding: 12px; text-align: left; cursor: pointer;
+    .qr-card {
+      border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08);
+      border-radius: 14px; padding: 12px; display: flex; flex-direction: column; align-items: center; text-align: center;
     }
-    .id-btn:hover { background: rgba(255,255,255,0.16); }
+    .qr-img-wrap {
+      width: 124px; height: 124px; padding: 6px; border-radius: 12px; background: #fff;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.22); margin-bottom: 8px;
+    }
+    .qr-img-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 6px; }
+    .id-btn {
+      width: 100%; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.1); color: #fff;
+      border-radius: 10px; padding: 7px 10px; text-align: center; cursor: pointer; margin-top: 6px;
+    }
+    .id-btn:hover { background: rgba(255,255,255,0.18); }
+    #dl-guide-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(3px);
+      z-index: 130; display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .dl-guide-card {
+      width: 100%; max-width: 460px; background: #fff; color: #0f172a;
+      border-radius: 20px; padding: 22px 24px; box-shadow: 0 24px 60px rgba(15,23,42,0.3);
+    }
     .remark-bar {
       display: flex; align-items: center; gap: 8px; background: rgba(15, 23, 42, 0.65);
       border: 1px solid rgba(255,255,255,0.16); border-radius: 11px; padding: 10px 12px;
@@ -320,7 +337,7 @@
       </nav>
       <div class="nav-actions">
         <a class="btn-ghost" href="#contact">专属顾问</a>
-        <a class="btn-nav-primary" href="https://github.com/tangchengjiao/nuviora-hub" target="_blank" rel="noopener">GitHub 开源</a>
+        <a class="btn-nav-primary" href="https://github.com/tangchengjiao/nuviora-hub/releases" target="_blank" rel="noopener">发布历史</a>
       </div>
     </div>
   </header>
@@ -333,7 +350,7 @@
           <!-- Layer 1: Compact Status Pill -->
           <div class="pill">
             <span class="pill-dot"></span>
-            <span id="version-pill">v1.5.0 正式版 · Win & Mac 免费开源 · 仅 2 MB</span>
+            <span id="version-pill">v1.6.0 正式版 · Win & Mac 免费下载 · 仅 2 MB</span>
           </div>
 
           <!-- Layer 2: Crisp 2-Line Title (Zero orphan chars!) + Short Subtitle -->
@@ -365,7 +382,7 @@
             </div>
             <div class="meta-line">
               <span>下载线路：</span>
-              <button type="button" id="mirror-cycle-btn" class="mirror-btn">国内加速 1 ▾</button>
+              <button type="button" id="mirror-cycle-btn" class="mirror-btn">国内高速直连 ▾</button>
               <span class="meta-sep">｜</span>
               <span>首次遇安全提示？</span>
               <a href="#faq-safe" style="color:var(--primary);">3 秒放行说明 →</a>
@@ -373,8 +390,8 @@
           </div>
         </div>
 
-        <!-- Clean Sidebar-less App Preview (Matches v1.5.0 Desktop 1:1!) -->
-        <div class="app-frame" aria-label="诺维 AI v1.5.0 桌面端预览">
+        <!-- Clean Sidebar-less App Preview (Matches v1.6.0 Desktop 1:1!) -->
+        <div class="app-frame" aria-label="诺维 AI v1.6.0 桌面端预览">
           <div class="app-chrome">
             <div class="dots"><span></span><span></span><span></span></div>
             <div style="font-size:12px;font-weight:800;color:#334155;">诺维 AI · Nuviora Hub</div>
@@ -543,7 +560,7 @@
           </div>
 
           <div class="advisor-box">
-            <div style="font-size:14px;font-weight:800;margin-bottom:10px;">添加专属顾问（两步一键复制，优先通过）</div>
+            <div style="font-size:14px;font-weight:800;margin-bottom:10px;">扫码添加专属顾问（或一键复制微信号 / QQ，优先通过）</div>
             <div class="scene-tabs" id="scene-tabs">
               <button type="button" data-scene="activate" class="active">⚡ 开通密钥</button>
               <button type="button" data-scene="team">🏢 老板/团队包</button>
@@ -552,18 +569,28 @@
             </div>
 
             <div class="id-row">
-              <button type="button" class="id-btn" id="copy-wx-btn">
-                <div style="font-size:11px;color:#6ee7b7;font-weight:700;">第 1 步 · 点击复制微信号</div>
-                <div style="font-size:16px;font-family:monospace;font-weight:800;margin-top:3px;">SK10209</div>
-              </button>
-              <button type="button" class="id-btn" id="copy-qq-btn">
-                <div style="font-size:11px;color:#93c5fd;font-weight:700;">或点击复制 QQ 号</div>
-                <div style="font-size:16px;font-family:monospace;font-weight:800;margin-top:3px;">2693763435</div>
-              </button>
+              <div class="qr-card">
+                <div class="qr-img-wrap">
+                  <img src="./assets/qr-wechat.png" alt="微信扫码 赛科 SK10209" />
+                </div>
+                <div style="font-size:11.5px;color:#6ee7b7;font-weight:700;">微信扫码 · 赛科</div>
+                <button type="button" class="id-btn" id="copy-wx-btn">
+                  <span style="font-size:13px;font-family:monospace;font-weight:800;">复制 SK10209</span>
+                </button>
+              </div>
+              <div class="qr-card">
+                <div class="qr-img-wrap">
+                  <img src="./assets/qr-qq.png" alt="QQ 扫码 2693763435" />
+                </div>
+                <div style="font-size:11.5px;color:#93c5fd;font-weight:700;">QQ 扫码 · 专属顾问</div>
+                <button type="button" class="id-btn" id="copy-qq-btn">
+                  <span style="font-size:13px;font-family:monospace;font-weight:800;">复制 2693763435</span>
+                </button>
+              </div>
             </div>
 
             <div style="font-size:11.5px;color:#cbd5e1;margin-bottom:6px;">
-              第 2 步 · 加好友时粘贴下方专属备注（备注清晰优先通过）：
+              加好友时顺手粘贴下方专属备注（备注清晰优先通过）：
             </div>
             <div class="remark-bar">
               <div class="remark-text" id="remark-preview">【开通密钥-Win】已装Nuviora Hub，咨询开通算力额度</div>
@@ -584,7 +611,7 @@
         <div class="faq-grid">
           <details id="faq-safe" open>
             <summary>首次打开遇 Windows 蓝框或 Mac 安全提示怎么办？</summary>
-            <p>开源免费工具未购买商业代码签名证书。Windows 弹出“已保护你的电脑”时，点「更多信息 → 仍要运行」；macOS 15+ 遇拦截时，打开「系统设置 → 隐私与安全性」下滑点「仍要打开」即可。全部源码已在 GitHub 公开可查。</p>
+            <p>免费桌面配置工具未购买商业代码签名证书。Windows 弹出“已保护你的电脑”时，点「更多信息 → 仍要运行」；macOS 15+ 遇拦截时，打开「系统设置 → 隐私与安全性」下滑点「仍要打开」即可。所有凭证仅存本机，绝不上传。</p>
           </details>
           <details open>
             <summary>没有网页账号密码，只拿到了一个 sk- 密钥，能看到余额吗？</summary>
@@ -592,7 +619,7 @@
           </details>
           <details open>
             <summary>我本来就有 ChatGPT 官方会员，可以和中转站一起切换用吗？</summary>
-            <p>完全可以！v1.5.0 全新「账号与中转」三舱支持收录任意多个官方会员账号（内置 2 步防覆盖添加向导）、多把诺维算力密钥（自由改名与批量查额）以及按站点聚合的第三方中转站，随时一键互切并自动重启 Codex，互不覆盖、绝不丢失官方登录态。</p>
+            <p>完全可以！v1.6.0 全新「账号与中转」三舱支持收录任意多个官方会员账号（内置 2 步防覆盖添加向导）、多把诺维算力密钥（自由改名与批量查额）以及按站点聚合的第三方中转站，随时一键互切并自动重启 Codex，互不覆盖、绝不丢失官方登录态。</p>
           </details>
           <details>
             <summary>为什么以前接中转站后 Codex 底部只显示「自定义 中」选不了模型？</summary>
@@ -617,9 +644,9 @@
 
   <footer>
     <div class="container">
-      <div style="font-weight:700;color:#334155;">诺维 AI · Nuviora Hub (MIT 开源免费)</div>
+      <div style="font-weight:700;color:#334155;">诺维 AI · Nuviora Hub（版权所有 · 仅供个人免费使用）</div>
       <p class="disclaimer">
-        合规与免责声明：本软件为独立开发的第三方本地配置、额度看板与开源技能管理工具，与 OpenAI、Microsoft 及任何模型厂商均无官方关联。本站与开源仓库不托管、不修改、不二次分发任何第三方闭源商业软件安装包，相关商标与著作权归其各自权利人所有。技能广场部分数据来源于腾讯 SkillHub 开放社区（skillhub.cn），版权归各原作者所有。
+        合规与免责声明：本软件为诺维 AI 独立开发的第三方本地配置、额度看板与技能管理工具，版权归诺维 AI 所有（未经书面许可禁止二次分发、修改或商业复用），与 OpenAI、Microsoft 及任何模型厂商均无官方关联。本站不托管、不修改任何第三方闭源商业软件安装包，相关商标与著作权归其各自权利人所有。技能广场部分数据来源于腾讯 SkillHub 开放社区（skillhub.cn），版权归各原作者所有。
       </p>
     </div>
   </footer>
@@ -633,20 +660,40 @@
     </div>
   </div>
 
+  <div id="dl-guide-overlay" onclick="this.style.display='none'">
+    <div class="dl-guide-card" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="font-size:15px;font-weight:800;">🎉 已开始下载！首次安装 3 秒放行指南</div>
+        <button type="button" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="border:none;background:transparent;font-size:18px;color:#94a3b8;cursor:pointer;">×</button>
+      </div>
+      <p style="font-size:12.5px;color:#475569;line-height:1.65;margin-bottom:12px;">
+        因免费工具暂未购买昂贵商业代码签名证书，部分浏览器或系统可能弹出常规提示，均属正常现象（所有凭证仅存本机，不上传）：
+      </p>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;font-size:12.5px;line-height:1.7;color:#1e293b;margin-bottom:14px;">
+        <div><strong>1. Chrome / Edge 若提示拦截：</strong>点击下载栏右侧「保留」或「仍然下载」即可。</div>
+        <div><strong>2. Windows 蓝框（SmartScreen）：</strong>点击「更多信息」→「仍要运行」即可完成安装。</div>
+        <div><strong>3. macOS 15+ 安全提示：</strong>打开「系统设置 → 隐私与安全性」下滑点「仍要打开」。</div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <a href="#contact" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="padding:8px 14px;border-radius:10px;border:1px solid #cbd5e1;font-size:12.5px;font-weight:700;color:#334155;">扫码联系顾问协助</a>
+        <button type="button" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="padding:8px 16px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;">知道了</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       const DEFAULT_MANIFEST = {
-        version: "1.5.0",
+        version: "1.6.0",
         release_page: "https://github.com/tangchengjiao/nuviora-hub/releases/latest",
         mirrors: [
-          { id: "cn1", label: "国内加速 1", prefix: "https://ghfast.top/" },
-          { id: "cn2", label: "国内加速 2", prefix: "https://gh-proxy.com/" },
+          { id: "cn_direct", label: "国内高速直连", base_url: "http://39.100.73.101:8087/releases/" },
           { id: "gh", label: "GitHub 原链", prefix: "" }
         ],
         assets: {
-          win: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.5.0/Nuviora-Hub_1.5.0_x64-setup.exe" },
-          mac_arm: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.5.0/Nuviora-Hub_1.5.0_aarch64.dmg" },
-          mac_x64: { url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.5.0/Nuviora-Hub_1.5.0_x64.dmg" }
+          win: { name: "Nuviora-Hub_1.6.0_x64-setup.exe", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.0/Nuviora-Hub_1.6.0_x64-setup.exe" },
+          mac_arm: { name: "Nuviora-Hub_1.6.0_aarch64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.0/Nuviora-Hub_1.6.0_aarch64.dmg" },
+          mac_x64: { name: "Nuviora-Hub_1.6.0_x64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.0/Nuviora-Hub_1.6.0_x64.dmg" }
         }
       };
 
@@ -663,7 +710,8 @@
       ];
 
       let manifest = DEFAULT_MANIFEST;
-      let mirrorIdx = 0;
+      // Avoid Mixed Content blocking when accessed on HTTPS GitHub Pages; use self-hosted CN direct by default on HTTP server
+      let mirrorIdx = window.location.protocol === "https:" ? 1 : 0;
       const ua = navigator.userAgent || "";
       const isMac = /Macintosh|Mac OS X/i.test(ua);
       const isWeChatOrQQ = /MicroMessenger|QQ\//i.test(ua);
@@ -706,15 +754,21 @@
         return list[mirrorIdx % list.length];
       }
 
-      function wrapUrl(raw) {
-        if (!raw) return manifest.release_page;
+      function wrapAssetUrl(asset) {
+        if (!asset) return manifest.release_page;
         const m = getActiveMirror();
-        return m.prefix ? m.prefix + raw : raw;
+        if (m.base_url && asset.name) {
+          return m.base_url + asset.name;
+        }
+        if (m.prefix && asset.url) {
+          return m.prefix + asset.url;
+        }
+        return asset.url || manifest.release_page;
       }
 
       function renderDownloads() {
-        const ver = "v" + String(manifest.version || "1.4.0").replace(/^v/, "");
-        versionPill.textContent = `${ver} 正式版 · Win & Mac 免费开源 · 仅 2 MB`;
+        const ver = "v" + String(manifest.version || "1.6.0").replace(/^v/, "");
+        versionPill.textContent = `${ver} 正式版 · Win & Mac 免费下载 · 仅 2 MB`;
         const shortMirror = getActiveMirror()
           .label.replace(/（推荐）/, "")
           .replace(/线路\s*/, " ")
@@ -723,9 +777,9 @@
           .trim();
         mirrorBtn.textContent = `${shortMirror} ▾`;
 
-        const winUrl = wrapUrl(manifest.assets && manifest.assets.win && manifest.assets.win.url);
-        const armUrl = wrapUrl(manifest.assets && manifest.assets.mac_arm && manifest.assets.mac_arm.url);
-        const x64Url = wrapUrl(manifest.assets && manifest.assets.mac_x64 && manifest.assets.mac_x64.url);
+        const winUrl = wrapAssetUrl(manifest.assets && manifest.assets.win);
+        const armUrl = wrapAssetUrl(manifest.assets && manifest.assets.mac_arm);
+        const x64Url = wrapAssetUrl(manifest.assets && manifest.assets.mac_x64);
 
         linkWin.href = winUrl;
         linkMacArm.href = armUrl;
@@ -745,7 +799,11 @@
           if (isWeChatOrQQ) {
             e.preventDefault();
             document.getElementById("wx-overlay").style.display = "flex";
+            return;
           }
+          setTimeout(() => {
+            document.getElementById("dl-guide-overlay").style.display = "flex";
+          }, 350);
         });
       });
 

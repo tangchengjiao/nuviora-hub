@@ -334,11 +334,11 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   if (!isTauriEnv()) {
     return {
       os: "windows",
-      app_version: "1.5.0",
+      app_version: "1.6.0",
       config_path: "C:\\Users\\Demo\\.codex\\config.toml",
       skills_dir: "C:\\Users\\Demo\\.codex\\skills",
       default_base_url: "https://api.nuviora.pro/v1",
-      pages_url: "https://tangchengjiao.github.io/nuviora-hub",
+      pages_url: "http://39.100.73.101:8087",
     };
   }
   return invoke<SystemInfo>("get_system_info");
