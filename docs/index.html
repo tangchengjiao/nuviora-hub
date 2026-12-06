@@ -3,680 +3,1275 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>诺维 AI · Nuviora Hub — 2 分钟配通 Codex，账号中转一键秒切</title>
-  <meta name="description" content="诺维 AI (Nuviora Hub)：零命令行安装官方 Codex 桌面端，支持官方会员号、诺维算力与第三方中转三栖一键切换，自动解锁完整模型下拉列表，免登录直查美元余额，内置 9 款严选实战技能与腾讯 SkillHub 25 万+ 开放技能库。" />
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <title>诺维 AI · Nuviora Hub — 2 分钟配通 AI 桌面工作台</title>
+  <meta name="description" content="国内免代理极速直装官方 Codex，官方会员 / 诺维算力 / 第三方中转三舱秒切，免登录直看实时美元余额，内置 9 款严选与 25 万+ 技能。" />
+  <link rel="preconnect" href="https://fonts.loli.net" crossorigin />
+  <link rel="stylesheet" href="https://fonts.loli.net/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700;900&display=swap" />
   <style>
     :root {
-      --bg: #f8fafc;
+      --bg: #fafaf9;
       --surface: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --primary: #2563eb;
-      --indigo: #4f46e5;
-      --emerald: #059669;
-      --shadow-sm: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
-      --shadow-lg: 0 26px 64px -22px rgba(15, 23, 42, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
+      --card: #f5f3f1;
+      --card-hover: #eceae7;
+      --ink: #1a1a1a;
+      --muted: #6b7280;
+      --muted-soft: #9ca3af;
+      --border: #e5e5e3;
+      --accent: #6366f1;
+      --accent-dark: #4f46e5;
+      --accent-light: #eef2ff;
+      --accent-mid: #c7d2fe;
+      --code-bg: #1e1e2e;
+      --inverse: #141418;
+      --success: #10b981;
+      --coral: #f2705c;
+      --amber: #f59e0b;
+      --violet: #8b5cf6;
+      --font-sans: "Inter", "Noto Sans SC", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
+    section[id] { scroll-margin-top: 76px; }
     body {
-      font-family: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: var(--text);
-      background-color: var(--bg);
-      background-image:
-        radial-gradient(920px 440px at 78% -40px, rgba(37, 99, 235, 0.09), transparent 65%),
-        radial-gradient(720px 380px at 14% 0%, rgba(79, 70, 229, 0.06), transparent 65%);
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--ink);
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     }
     a { color: inherit; text-decoration: none; }
     button { font-family: inherit; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 
-    .container { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
-    @media (max-width: 768px) { .container { padding: 0 18px; } }
-
-    /* Clean Sticky Navbar */
-    header {
-      position: sticky; top: 0; z-index: 40;
-      background: rgba(255, 255, 255, 0.88);
+    /* ==================== Fixed Glass Navbar (TikHub Style) ==================== */
+    .navbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 60;
+      height: 64px;
+      background: transparent;
+      border-bottom: 1px solid transparent;
+      transition: background 0.28s ease, border-color 0.28s ease, backdrop-filter 0.28s ease;
+    }
+    .navbar.scrolled {
+      background: rgba(250, 250, 249, 0.82);
       backdrop-filter: blur(14px);
-      border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom-color: rgba(229, 229, 227, 0.7);
     }
     .nav-inner {
-      height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      max-width: 1200px; margin: 0 auto; padding: 0 24px; height: 100%;
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand img { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22); }
-    .brand-title { font-weight: 800; font-size: 15.5px; letter-spacing: -0.02em; line-height: 1.15; }
-    .brand-sub { font-size: 10.5px; color: var(--muted); font-weight: 600; letter-spacing: 0.03em; }
-    .nav-links { display: flex; align-items: center; gap: 26px; font-size: 13.5px; font-weight: 600; color: #475569; }
-    .nav-links a:hover { color: var(--primary); }
-    .nav-actions { display: flex; align-items: center; gap: 10px; }
-    .btn-ghost {
-      padding: 7px 14px; border-radius: 10px; border: 1px solid var(--border);
-      background: #fff; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer;
+    .brand { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.025em; color: var(--ink); }
+    .brand-ver {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+      padding: 2px 7px; border-radius: 999px;
+      background: rgba(99, 102, 241, 0.1); color: var(--accent-dark);
     }
-    .btn-ghost:hover { border-color: #94a3b8; background: #f8fafc; }
-    .btn-nav-primary {
-      padding: 7px 15px; border-radius: 10px; background: var(--text); color: #fff;
-      font-size: 12.5px; font-weight: 700;
+    .nav-links { display: flex; align-items: center; gap: 28px; font-size: 13.5px; font-weight: 500; color: #52525b; }
+    .nav-links a { transition: color 0.18s ease; position: relative; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .nav-ghost {
+      padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 500; color: #52525b;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .nav-ghost:hover { background: rgba(26, 26, 26, 0.05); color: var(--ink); }
+    .nav-cta {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 18px; border-radius: 999px;
+      background: var(--ink); color: #fff; font-size: 13px; font-weight: 600;
+      transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+    .nav-cta:hover { background: #2d2d33; transform: translateY(-1px); box-shadow: 0 8px 20px rgba(26,26,26,0.16); }
+    @media (max-width: 820px) { .nav-links { display: none; } }
+
+    /* ==================== Hero + Animated Aurora Ether ==================== */
+    .hero {
+      position: relative; overflow: hidden;
+      padding: 112px 0 56px;
+      background: var(--bg);
+    }
+    .hero-aurora {
+      position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0;
+    }
+    .aurora-orb {
+      position: absolute; border-radius: 50%; filter: blur(92px); opacity: 0.62;
+      animation: orbDrift 14s ease-in-out infinite alternate;
+    }
+    .orb-1 {
+      width: 780px; height: 480px; top: -110px; left: 50%; transform: translateX(-50%);
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.36) 0%, rgba(165, 180, 252, 0.22) 55%, transparent 78%);
+    }
+    .orb-2 {
+      width: 520px; height: 400px; top: 140px; left: 4%;
+      background: radial-gradient(circle, rgba(129, 140, 248, 0.34) 0%, transparent 74%);
+      animation-delay: -5s; animation-duration: 18s;
+    }
+    .orb-3 {
+      width: 520px; height: 400px; top: 120px; right: 4%;
+      background: radial-gradient(circle, rgba(242, 112, 92, 0.16) 0%, rgba(139, 92, 246, 0.24) 52%, transparent 76%);
+      animation-delay: -9s; animation-duration: 16s;
+    }
+    @keyframes orbDrift {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(22px, -16px) scale(1.06); }
+      100% { transform: translate(-18px, 14px) scale(0.97); }
+    }
+    .orb-1 { animation-name: orbCenter; }
+    @keyframes orbCenter {
+      0% { transform: translateX(-50%) scale(1); }
+      100% { transform: translateX(-48%) translateY(14px) scale(1.07); }
     }
 
-    /* Airy 4-Layer Split Hero (520px safe left + clean sidebar-less right) */
-    .hero { padding: 64px 0 58px; }
-    .hero-grid {
-      display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 52px; align-items: center;
+    .hero-content {
+      position: relative; z-index: 1;
+      text-align: center;
+      display: flex; flex-direction: column; align-items: center;
     }
-    @media (max-width: 1024px) {
-      .hero { padding: 44px 0 40px; }
-      .hero-grid { grid-template-columns: 1fr; gap: 36px; }
-    }
-    .pill {
+
+    /* Typing Status Pill */
+    .typing-pill {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 5px 13px; border-radius: 999px;
-      background: #fff; border: 1px solid var(--border);
-      font-size: 12px; font-weight: 700; color: var(--primary);
-      box-shadow: var(--shadow-sm); margin-bottom: 20px;
+      padding: 6px 16px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(229, 229, 227, 0.85);
+      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.06);
+      font-size: 12.5px; font-weight: 500; color: var(--accent-dark);
+      margin-bottom: 24px; min-height: 33px;
     }
-    .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
-    h1 {
-      font-size: clamp(32px, 3.1vw, 42px);
-      line-height: 1.2; font-weight: 800; letter-spacing: -0.025em;
-      margin-bottom: 16px;
+    .pulse-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+      box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.55);
+      animation: pulseRing 2s infinite;
+      flex-shrink: 0;
     }
-    .grad {
-      background: linear-gradient(135deg, var(--primary), var(--indigo));
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.55); }
+      70% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
     }
-    .hero-desc {
-      font-size: 15.5px; color: var(--muted); line-height: 1.65;
-      margin-bottom: 28px; max-width: 470px;
+    .type-caret {
+      display: inline-block; width: 1.5px; height: 13px; background: var(--accent);
+      vertical-align: middle; margin-left: 1px;
+      animation: blink 0.9s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* Giant Centered Headline + TrueFocus Corner Brackets */
+    .hero-h1 {
+      max-width: 920px;
+      font-size: clamp(38px, 5.2vw, 64px);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.038em;
+      color: var(--ink);
+    }
+    .focus-row {
+      position: relative;
+      display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap;
+      gap: 14px; margin-top: 8px;
+    }
+    .focus-word {
+      position: relative;
+      display: inline-block;
+      padding: 2px 10px;
+      color: var(--accent);
+      transition: filter 0.45s ease, opacity 0.45s ease, transform 0.45s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+    .focus-word.blurred {
+      filter: blur(3px);
+      opacity: 0.45;
+    }
+    .focus-word.active {
+      filter: blur(0px);
+      opacity: 1;
+    }
+    .focus-frame {
+      position: absolute; pointer-events: none;
+      transition: left 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                  top 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                  width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                  height 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .focus-corner {
+      position: absolute; width: 12px; height: 12px;
+      border-color: var(--accent); border-style: solid;
+      filter: drop-shadow(0 0 6px rgba(99, 102, 241, 0.45));
+    }
+    .fc-tl { top: -3px; left: -3px; border-width: 2.5px 0 0 2.5px; border-radius: 3px 0 0 0; }
+    .fc-tr { top: -3px; right: -3px; border-width: 2.5px 2.5px 0 0; border-radius: 0 3px 0 0; }
+    .fc-bl { bottom: -3px; left: -3px; border-width: 0 0 2.5px 2.5px; border-radius: 0 0 0 3px; }
+    .fc-br { bottom: -3px; right: -3px; border-width: 0 2.5px 2.5px 0; border-radius: 0 0 3px 0; }
+
+    .hero-sub {
+      margin-top: 20px; max-width: 720px;
+      font-size: 16.5px; font-weight: 400; color: var(--muted);
+      letter-spacing: -0.01em; line-height: 1.65;
     }
 
-    .cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .btn-primary {
+    /* 4 Pill CTAs (Exact TikHub Rhythm) */
+    .hero-ctas {
+      margin-top: 28px;
+      display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px;
+    }
+    .pill-btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 13px 26px; border-radius: 13px; border: none; cursor: pointer;
-      background: linear-gradient(135deg, var(--primary), var(--indigo));
-      color: #fff; font-size: 15px; font-weight: 700;
-      box-shadow: 0 12px 26px -8px rgba(37, 99, 235, 0.46);
-      transition: transform .15s, box-shadow .15s;
+      padding: 12px 22px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; letter-spacing: -0.01em;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+      cursor: pointer; border: 1px solid transparent;
     }
-    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 16px 30px -8px rgba(37, 99, 235, 0.54); }
-    .btn-outline {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 13px 20px; border-radius: 13px;
-      background: #fff; border: 1px solid #cbd5e1; color: var(--text);
-      font-size: 14.5px; font-weight: 700; transition: all .15s;
+    .pill-primary {
+      background: var(--ink); color: #fff;
+      box-shadow: 0 10px 24px rgba(26, 26, 26, 0.16);
     }
-    .btn-outline:hover { background: #f1f5f9; border-color: #94a3b8; }
-
-    /* Ultra-clean 2-line Meta Strip (Zero orphan wrap at any viewport width!) */
-    .meta-strip { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
-    .meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; line-height: 1.6; }
-    .meta-strip a { color: #334155; font-weight: 600; transition: color .15s; white-space: nowrap; }
-    .meta-strip a:hover { color: var(--primary); text-decoration: underline; }
-    .meta-sep { color: #cbd5e1; user-select: none; }
-    .mirror-btn {
-      border: 1px solid #bfdbfe; background: #eff6ff; color: var(--primary); font-weight: 700;
-      font-size: 12px; padding: 2px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap;
-      transition: background .15s;
+    .pill-primary:hover { background: #2c2c34; transform: translateY(-1.5px); box-shadow: 0 14px 30px rgba(26, 26, 26, 0.22); }
+    .pill-light {
+      background: rgba(255, 255, 255, 0.88);
+      border-color: rgba(229, 229, 227, 0.9);
+      color: var(--ink);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
     }
-    .mirror-btn:hover { background: #dbeafe; }
-
-    /* Clean Sidebar-less Interactive Desktop App Preview */
-    .app-frame {
-      background: #fff; border: 1px solid #cbd5e1; border-radius: 20px;
-      box-shadow: var(--shadow-lg); overflow: hidden;
-    }
-    .app-chrome {
-      height: 46px; padding: 0 16px; background: #fff; border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    }
-    .dots { display: flex; gap: 6px; }
-    .dots span { width: 10px; height: 10px; border-radius: 50%; }
-    .dots span:nth-child(1) { background: #f87171; }
-    .dots span:nth-child(2) { background: #fbbf24; }
-    .dots span:nth-child(3) { background: #34d399; }
-    .seg-tabs {
-      display: inline-flex; padding: 3px; border-radius: 9px; background: #f1f5f9; border: 1px solid var(--border);
-    }
-    .seg-tabs button {
-      border: none; background: transparent; padding: 4px 12px; border-radius: 7px;
-      font-size: 11.5px; font-weight: 700; color: #64748b; cursor: pointer; transition: all .15s;
-    }
-    .seg-tabs button.active { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-
-    .app-canvas { padding: 20px; background: #f8fafc; min-height: 348px; display: grid; gap: 14px; align-content: start; }
-    .p-banner {
-      border-radius: 14px; background: linear-gradient(135deg, #0f172a, #1e3a8a, #312e81);
-      color: #fff; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    }
-    .p-quota {
-      background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 20px;
-    }
-    .p-usd { font-size: 36px; font-weight: 800; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.1; }
-    .p-foot {
-      background: #fff; border: 1px solid var(--border); border-radius: 13px; padding: 12px 16px;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: #475569;
-    }
-    .p-skill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .p-skill-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
-
-    /* Trust Metrics Strip */
-    .stats-band {
-      background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
-      padding: 24px 0;
-    }
-    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; text-align: center; }
-    @media (max-width: 768px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
-    .stat-num { font-size: 22px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
-    .stat-label { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-
-    /* Sections */
-    section.sec { padding: 64px 0; }
-    section.sec.alt { background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-    .sec-head { margin-bottom: 32px; }
-    .sec-head h2 { font-size: 26px; font-weight: 800; letter-spacing: -0.025em; margin-bottom: 6px; }
-    .sec-head p { font-size: 14px; color: var(--muted); }
-
-    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-    @media (max-width: 1024px) { .grid-4, .grid-3 { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 640px) { .grid-4, .grid-3 { grid-template-columns: 1fr; } }
-
-    .card {
-      background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 20px;
-      box-shadow: var(--shadow-sm); display: flex; flex-direction: column; justify-content: space-between;
-      transition: border-color .15s, transform .15s;
-    }
-    .card:hover { border-color: #93c5fd; transform: translateY(-2px); }
-    .badge-num {
-      width: 34px; height: 34px; border-radius: 10px; background: #eff6ff; color: var(--primary);
-      font-weight: 800; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: center;
-      margin-bottom: 14px;
-    }
-    .card h3 { font-size: 15.5px; font-weight: 700; margin-bottom: 6px; }
-    .card p { font-size: 13px; color: var(--muted); }
-
-    .skill-pill {
-      display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px;
-      background: #eef2ff; color: var(--indigo); margin-bottom: 10px;
-    }
-    .skill-prompt {
-      margin-top: 12px; padding: 9px 11px; border-radius: 10px; background: #f8fafc;
-      border: 1px solid var(--border); font-size: 11.5px; color: #475569;
+    .pill-light:hover { background: #fff; border-color: #d4d4d0; transform: translateY(-1.5px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06); }
+    .pill-new-tag {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+      padding: 2px 7px; border-radius: 999px;
+      background: var(--accent); color: #fff;
     }
 
-    /* Contact & Advisor Card */
-    .contact-card {
-      border-radius: 22px; background: linear-gradient(135deg, #0f172a 0%, #172554 55%, #1e1b4b 100%);
-      color: #fff; padding: 36px; box-shadow: var(--shadow-lg);
-      display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 36px; align-items: center;
-    }
-    @media (max-width: 960px) { .contact-card { grid-template-columns: 1fr; padding: 24px; } }
-    .contact-steps { display: grid; gap: 12px; margin: 18px 0 22px; }
-    .c-step { display: flex; align-items: flex-start; gap: 12px; font-size: 13.5px; color: #cbd5e1; }
-    .c-step span {
-      width: 24px; height: 24px; border-radius: 50%; background: rgba(59, 130, 246, 0.25);
-      border: 1px solid rgba(147, 197, 253, 0.4); color: #93c5fd; font-weight: 800; font-size: 12px;
-      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    .advisor-box {
-      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 18px; padding: 22px;
-    }
-    .scene-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-    .scene-tabs button {
-      border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06);
-      color: #e2e8f0; padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-    .scene-tabs button.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
-    .id-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-    .qr-card {
-      border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08);
-      border-radius: 14px; padding: 12px; display: flex; flex-direction: column; align-items: center; text-align: center;
-    }
-    .qr-img-wrap {
-      width: 124px; height: 124px; padding: 6px; border-radius: 12px; background: #fff;
-      box-shadow: 0 6px 16px rgba(0,0,0,0.22); margin-bottom: 8px;
-    }
-    .qr-img-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 6px; }
-    .id-btn {
-      width: 100%; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.1); color: #fff;
-      border-radius: 10px; padding: 7px 10px; text-align: center; cursor: pointer; margin-top: 6px;
-    }
-    .id-btn:hover { background: rgba(255,255,255,0.18); }
-    #dl-guide-overlay {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(3px);
-      z-index: 130; display: none; align-items: center; justify-content: center; padding: 20px;
-    }
-    .dl-guide-card {
-      width: 100%; max-width: 460px; background: #fff; color: #0f172a;
-      border-radius: 20px; padding: 22px 24px; box-shadow: 0 24px 60px rgba(15,23,42,0.3);
-    }
-    .remark-bar {
-      display: flex; align-items: center; gap: 8px; background: rgba(15, 23, 42, 0.65);
-      border: 1px solid rgba(255,255,255,0.16); border-radius: 11px; padding: 10px 12px;
-    }
-    .remark-text { flex: 1; font-size: 12px; color: #e0f2fe; }
-    .btn-copy-sm {
-      border: none; background: #38bdf8; color: #0f172a; font-weight: 800; font-size: 12px;
-      padding: 6px 12px; border-radius: 8px; cursor: pointer; flex-shrink: 0;
-    }
-
-    /* 2-Column FAQ */
-    .faq-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; align-items: start; }
-    @media (max-width: 820px) { .faq-grid { grid-template-columns: 1fr; } }
-    details {
-      background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px;
-    }
-    summary { font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    summary::after { content: "+"; font-size: 18px; color: var(--muted); font-weight: 400; }
-    details[open] summary::after { content: "−"; }
-    details p { margin-top: 10px; font-size: 13px; color: var(--muted); }
-
-    footer {
-      background: #fff; border-top: 1px solid var(--border); padding: 34px 0; text-align: center;
+    .hero-meta {
+      margin-top: 14px;
+      display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 10px;
       font-size: 12px; color: var(--muted);
     }
-    .disclaimer { max-width: 900px; margin: 10px auto 0; color: #94a3b8; font-size: 11.5px; line-height: 1.75; }
+    .route-chip {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.75);
+      border-radius: 999px; padding: 2px 10px; font-size: 11.5px; font-weight: 600;
+      color: var(--accent-dark); cursor: pointer; transition: background 0.15s;
+    }
+    .route-chip:hover { background: var(--accent-light); }
 
+    /* Hero 3-Step Vector Illustrated Row (Exact TikHub Signature!) */
+    .hero-steps {
+      width: 100%; margin-top: 52px;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px;
+      text-align: left;
+    }
+    @media (max-width: 860px) { .hero-steps { grid-template-columns: 1fr; gap: 22px; } }
+    .step-illu-card {
+      padding: 18px 20px; border-radius: 20px;
+      background: rgba(255, 255, 255, 0.56);
+      border: 1px solid rgba(229, 229, 227, 0.65);
+      backdrop-filter: blur(10px);
+      transition: transform 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+    }
+    .step-illu-card:hover {
+      transform: translateY(-3px);
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 18px 36px -14px rgba(99, 102, 241, 0.12);
+    }
+    .step-svg-wrap {
+      height: 118px; display: flex; align-items: center; justify-content: center; margin-bottom: 14px;
+    }
+    .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .step-num {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--accent-light); border: 1px solid var(--accent-mid);
+      color: var(--accent-dark); font-size: 11.5px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .step-title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; color: var(--ink); }
+    .step-desc { font-size: 13px; color: var(--muted); line-height: 1.6; padding-left: 32px; }
+
+    /* SVG Motion Micro-Animations */
+    .svg-float { animation: svgFloat 4.2s ease-in-out infinite; }
+    .svg-float-delay { animation: svgFloat 4.8s ease-in-out 1.2s infinite; }
+    @keyframes svgFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
+    .dash-flow { stroke-dasharray: 5 5; animation: dashMove 1.4s linear infinite; }
+    @keyframes dashMove { to { stroke-dashoffset: -20; } }
+
+    /* ==================== Metrics Bar ==================== */
+    .metrics-sec {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding: 40px 0;
+    }
+    .metrics-eyebrow {
+      text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--muted-soft); margin-bottom: 24px;
+    }
+    .metrics-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; text-align: center;
+    }
+    @media (max-width: 760px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); gap: 24px; } }
+    .metric-val {
+      font-size: clamp(26px, 3vw, 36px); font-weight: 700; letter-spacing: -0.03em;
+      color: var(--ink); font-variant-numeric: tabular-nums;
+    }
+    .metric-val span { color: var(--accent); }
+    .metric-lbl { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+
+    /* ==================== Shared Section Typography ==================== */
+    .sec { padding: 88px 0; }
+    .sec-eyebrow {
+      font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--accent); margin-bottom: 10px; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sec-h2 {
+      font-size: clamp(28px, 3.4vw, 40px); font-weight: 700;
+      letter-spacing: -0.03em; line-height: 1.15; color: var(--ink);
+    }
+    .sec-lead {
+      font-size: 16px; color: var(--muted); margin-top: 12px; max-width: 560px; line-height: 1.65;
+    }
+
+    /* ==================== Section 3: Interactive 3D Stacked Cockpit Deck ==================== */
+    .split-deck {
+      display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      gap: 48px; align-items: center;
+    }
+    @media (max-width: 960px) { .split-deck { grid-template-columns: 1fr; gap: 36px; } }
+    .mode-pills {
+      margin-top: 26px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .mode-btn {
+      width: 100%; text-align: left; padding: 14px 16px; border-radius: 16px;
+      border: 1px solid var(--border); background: var(--surface);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      cursor: pointer; transition: all 0.2s ease;
+    }
+    .mode-btn:hover { background: var(--card); border-color: #d6d6d2; }
+    .mode-btn.active {
+      background: var(--surface); border-color: var(--accent);
+      box-shadow: 0 10px 26px -10px rgba(99, 102, 241, 0.22);
+    }
+    .mode-btn-title { font-size: 14px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+    .mode-btn-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .mode-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+    /* 3D Stacked Dark/Light Preview Stage */
+    .deck-stage {
+      position: relative; padding: 18px 10px 26px 10px; perspective: 1200px;
+    }
+    .deck-back-2, .deck-back-1 {
+      position: absolute; left: 26px; right: 26px; top: 8px; bottom: 38px;
+      border-radius: 22px; background: #262638; border: 1px solid rgba(255,255,255,0.06);
+      pointer-events: none; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .deck-back-2 { transform: translateY(-16px) scale(0.92); opacity: 0.45; }
+    .deck-back-1 { transform: translateY(-8px) scale(0.96); opacity: 0.72; }
+    .deck-stage:hover .deck-back-2 { transform: translateY(-20px) scale(0.93) rotate(-0.8deg); }
+    .deck-stage:hover .deck-back-1 { transform: translateY(-10px) scale(0.97) rotate(0.5deg); }
+
+    .deck-front {
+      position: relative; z-index: 2;
+      background: var(--code-bg); color: #f4f4f8;
+      border-radius: 22px; border: 1px solid rgba(255,255,255,0.1);
+      box-shadow: 0 32px 70px -20px rgba(20, 20, 35, 0.42);
+      overflow: hidden;
+      transition: transform 0.35s ease;
+    }
+    .deck-chrome {
+      padding: 12px 18px; border-bottom: 1px solid rgba(255,255,255,0.08);
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(255,255,255,0.03);
+    }
+    .win-dots { display: flex; gap: 6px; }
+    .win-dots span { width: 9px; height: 9px; border-radius: 50%; }
+    .win-dots span:nth-child(1) { background: #f87171; }
+    .win-dots span:nth-child(2) { background: #fbbf24; }
+    .win-dots span:nth-child(3) { background: #34d399; }
+    .deck-body { padding: 20px; min-height: 326px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+    .deck-panel { display: none; animation: panelIn 0.32s ease; }
+    .deck-panel.active { display: flex; flex-direction: column; gap: 14px; }
+    @keyframes panelIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    .d-card {
+      background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 14px; padding: 14px 16px;
+    }
+    .d-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .d-pill {
+      font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .d-usd { font-family: var(--font-mono); font-size: 32px; font-weight: 700; letter-spacing: -0.03em; color: #fff; }
+    .d-bar-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 8px; }
+    .d-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #6366f1, #38bdf8); transition: width 0.6s ease; }
+    .d-chip-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .d-model-chip {
+      font-family: var(--font-mono); font-size: 11px; padding: 4px 9px; border-radius: 8px;
+      background: rgba(99, 102, 241, 0.16); border: 1px solid rgba(129, 140, 248, 0.28); color: #e0e7ff;
+    }
+
+    /* ==================== Section 4: Crosshair 1px-Hairline Bento Grid (TikHub Signature!) ==================== */
+    .bento-shell {
+      margin-top: 44px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: var(--surface);
+      position: relative; overflow: hidden;
+    }
+    .bento-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+    }
+    @media (max-width: 860px) {
+      .bento-grid { grid-template-columns: 1fr; }
+      .bento-vline, .bento-cross-dot { display: none; }
+    }
+    .bento-vline { background: var(--border); width: 1px; }
+    .bento-hline { height: 1px; background: var(--border); grid-column: 1 / -1; position: relative; }
+    .bento-cross-dot {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+      box-shadow: 0 0 0 4px var(--surface);
+    }
+    .bento-cell {
+      padding: 34px 36px; display: flex; flex-direction: column; justify-content: space-between; gap: 22px;
+      transition: background 0.22s ease;
+    }
+    .bento-cell:hover { background: #fdfdfc; }
+    .bento-tag {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+      color: var(--accent-dark); background: var(--accent-light);
+      padding: 3px 9px; border-radius: 999px; display: inline-block; width: fit-content;
+    }
+    .bento-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; margin-top: 10px; }
+    .bento-desc { font-size: 13.5px; color: var(--muted); margin-top: 6px; line-height: 1.6; }
+
+    /* Visual Widgets inside Bento */
+    .viz-box {
+      border-radius: 16px; background: var(--bg); border: 1px solid var(--border);
+      padding: 16px;
+    }
+    .speed-bar-track { height: 8px; border-radius: 999px; background: #e5e5e3; overflow: hidden; margin: 10px 0 8px; }
+    .speed-bar-fill {
+      height: 100%; width: 78%; border-radius: 999px;
+      background: linear-gradient(90deg, #6366f1, #10b981);
+      animation: speedSweep 3.4s ease-in-out infinite;
+    }
+    @keyframes speedSweep {
+      0% { width: 22%; }
+      65% { width: 92%; }
+      100% { width: 92%; }
+    }
+    .compare-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .cmp-bad {
+      padding: 12px; border-radius: 12px; background: #fff5f5; border: 1px solid #fecaca;
+      font-size: 12px; color: #991b1b;
+    }
+    .cmp-good {
+      padding: 12px; border-radius: 12px; background: #ecfdf5; border: 1px solid #a7f3d0;
+      font-size: 12px; color: #065f46;
+    }
+    .mini-stepper { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .mini-step {
+      padding: 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border);
+      text-align: center; font-size: 11.5px; font-weight: 600; color: var(--ink);
+    }
+    .mini-step span { display: block; font-size: 10.5px; color: var(--accent); font-family: var(--font-mono); margin-bottom: 3px; }
+
+    /* ==================== Section 5: Dark Focal Anchor — Interactive Skills Switcher ==================== */
+    .dark-anchor {
+      border-radius: 28px;
+      background: var(--inverse);
+      color: #f4f4f6;
+      padding: 56px 48px;
+      position: relative; overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: 0 36px 80px -28px rgba(20, 20, 24, 0.45);
+    }
+    @media (max-width: 820px) { .dark-anchor { padding: 34px 22px; } }
+    .dark-anchor::before {
+      content: ""; position: absolute; top: -140px; right: -100px; width: 460px; height: 460px;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .skill-switcher {
+      margin-top: 34px;
+      display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 28px; align-items: stretch;
+      position: relative; z-index: 1;
+    }
+    @media (max-width: 900px) { .skill-switcher { grid-template-columns: 1fr; } }
+    .skill-tabs { display: grid; grid-template-columns: 1fr; gap: 6px; }
+    .skill-tab-btn {
+      width: 100%; text-align: left; padding: 11px 14px; border-radius: 12px;
+      border: 1px solid transparent; background: transparent; color: #a1a1aa;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 13.5px; font-weight: 500; cursor: pointer; transition: all 0.18s ease;
+    }
+    .skill-tab-btn:hover { background: rgba(255,255,255,0.05); color: #f4f4f6; }
+    .skill-tab-btn.active {
+      background: rgba(255,255,255,0.09); border-color: rgba(129, 140, 248, 0.4);
+      color: #ffffff; font-weight: 600;
+    }
+    .skill-tab-cat {
+      font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.08); color: #c7d2fe; flex-shrink: 0;
+    }
+    .skill-stage {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 20px; padding: 28px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 20px;
+    }
+    .skill-prompt-box {
+      border-radius: 14px; background: #0f0f15; border: 1px solid rgba(255,255,255,0.09);
+      padding: 16px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.75; color: #e0e7ff;
+    }
+    .skill-copy-btn {
+      margin-top: 12px; display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .skill-copy-btn:hover { background: var(--accent); border-color: var(--accent); }
+    .skillhub-bar {
+      margin-top: 28px; padding-top: 22px; border-top: 1px solid rgba(255,255,255,0.09);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      font-size: 13px; color: #a1a1aa; position: relative; z-index: 1;
+    }
+
+    /* ==================== Section 6: Scannable Advisor QR Card ==================== */
+    .contact-shell {
+      border-radius: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 44px 48px;
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center;
+      box-shadow: 0 20px 50px -24px rgba(26, 26, 26, 0.08);
+    }
+    @media (max-width: 900px) { .contact-shell { grid-template-columns: 1fr; padding: 30px 22px; } }
+    .scene-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 16px; }
+    .scene-pill {
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg); color: #52525b; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: all 0.16s ease; white-space: nowrap;
+    }
+    .scene-pill:hover { border-color: #d4d4d0; color: var(--ink); }
+    .scene-pill.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .remark-strip {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+      border-radius: 14px; background: var(--card); border: 1px solid var(--border);
+    }
+    .remark-txt { flex: 1; font-size: 12.5px; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .remark-copy {
+      border: none; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600;
+      padding: 7px 14px; border-radius: 10px; cursor: pointer; flex-shrink: 0;
+    }
+    .remark-copy:hover { background: var(--accent-dark); }
+
+    .qr-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 480px) { .qr-pair { grid-template-columns: 1fr; } }
+    .qr-tile {
+      padding: 20px 16px; border-radius: 20px; background: var(--bg); border: 1px solid var(--border);
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .qr-tile:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -12px rgba(0,0,0,0.08); }
+    .qr-box {
+      width: 148px; height: 148px; padding: 8px; border-radius: 16px; background: #fff;
+      border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,0.04);
+    }
+    .qr-box img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 8px; }
+    .qr-title { margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--ink); }
+    .qr-copy-btn {
+      margin-top: 8px; width: 100%; padding: 7px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: #fff; font-family: var(--font-mono);
+      font-size: 12.5px; font-weight: 600; color: var(--ink); cursor: pointer;
+      transition: border-color 0.16s, background 0.16s;
+    }
+    .qr-copy-btn:hover { border-color: var(--accent); background: var(--accent-light); color: var(--accent-dark); }
+
+    /* ==================== Section 7: Concise FAQ ==================== */
+    .faq-grid {
+      margin-top: 32px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start;
+    }
+    @media (max-width: 820px) { .faq-grid { grid-template-columns: 1fr; } }
+    details.faq-item {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px 22px;
+      transition: border-color 0.18s;
+    }
+    details.faq-item[open] { border-color: #d4d4d0; }
+    details.faq-item summary {
+      font-size: 14.5px; font-weight: 600; color: var(--ink); cursor: pointer; list-style: none;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    details.faq-item summary::-webkit-details-marker { display: none; }
+    details.faq-item summary::after { content: "+"; font-size: 18px; color: var(--muted); font-weight: 400; }
+    details.faq-item[open] summary::after { content: "−"; color: var(--accent); }
+    details.faq-item p { margin-top: 10px; font-size: 13.5px; color: var(--muted); line-height: 1.65; }
+
+    /* ==================== Dark Footer ==================== */
+    footer {
+      background: var(--inverse); color: #a1a1aa; padding: 48px 0 40px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+    }
+    .foot-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;
+      padding-bottom: 24px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .foot-links { display: flex; flex-wrap: wrap; gap: 22px; font-size: 13px; }
+    .foot-links a:hover { color: #fff; }
+    .foot-legal { margin-top: 20px; font-size: 12px; line-height: 1.75; color: #71717a; }
+
+    /* ==================== Overlays & Toast ==================== */
     #toast {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-      background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 12px;
-      font-size: 13px; font-weight: 600; box-shadow: 0 12px 30px rgba(0,0,0,0.22);
-      display: none; z-index: 100;
+      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+      background: var(--ink); color: #fff; padding: 10px 20px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; box-shadow: 0 14px 32px rgba(0,0,0,0.22);
+      display: none; z-index: 140;
     }
-    #wx-overlay {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); color: #fff; z-index: 120;
-      display: none; align-items: flex-start; justify-content: flex-end; padding: 24px;
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(12, 12, 16, 0.72); backdrop-filter: blur(4px);
+      z-index: 130; display: none; align-items: center; justify-content: center; padding: 20px;
     }
-    .wx-card {
-      background: #1e293b; border: 1px solid rgba(255,255,255,0.2); border-radius: 16px;
-      padding: 20px; max-width: 320px; text-align: left;
+    .modal-card {
+      width: 100%; max-width: 450px; background: #fff; color: var(--ink);
+      border-radius: 22px; padding: 24px; box-shadow: 0 28px 64px rgba(0,0,0,0.28);
     }
-    @media (max-width: 920px) { .nav-links { display: none; } }
   </style>
 </head>
 <body>
-  <header>
-    <div class="container nav-inner">
+  <!-- Fixed Glass Navbar -->
+  <header class="navbar" id="navbar">
+    <div class="nav-inner">
       <a class="brand" href="#">
-        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" width="32" height="32" style="border-radius:9px;box-shadow:0 3px 10px rgba(37,99,235,0.22);flex-shrink:0;" aria-label="诺维 AI · Nuviora Hub">
+        <svg width="30" height="30" viewBox="0 0 64 64" fill="none" aria-hidden="true">
           <defs>
-            <linearGradient id="nhTopBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#0F172A"/>
-              <stop offset="52%" stop-color="#1D4ED8"/>
-              <stop offset="100%" stop-color="#4F46E5"/>
-            </linearGradient>
-            <linearGradient id="nhTopRib" x1="20" y1="16" x2="45" y2="48" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#FFFFFF"/>
-              <stop offset="100%" stop-color="#38BDF8"/>
+            <linearGradient id="nhBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#1a1a1a" />
+              <stop offset="60%" stop-color="#4338ca" />
+              <stop offset="100%" stop-color="#6366f1" />
             </linearGradient>
           </defs>
-          <rect x="3" y="3" width="58" height="58" rx="14" fill="url(#nhTopBg)"/>
-          <rect x="4" y="4" width="56" height="56" rx="13" stroke="white" stroke-opacity="0.24" stroke-width="1.4"/>
-          <rect x="15.5" y="16.5" width="7" height="31" rx="2.5" fill="white"/>
-          <rect x="41.5" y="16.5" width="7" height="31" rx="2.5" fill="#E0F2FE"/>
-          <path d="M18.8 16.5H24.6L45.2 47.5H39.4L18.8 16.5Z" fill="url(#nhTopRib)"/>
-          <path d="M50 11L51.3 14L54.3 15.3L51.3 16.6L50 19.6L48.7 16.6L45.7 15.3L48.7 14L50 11Z" fill="#7DD3FC"/>
+          <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#nhBg)" />
+          <rect x="16" y="17" width="6.8" height="30" rx="2.4" fill="#fff" />
+          <rect x="41.2" y="17" width="6.8" height="30" rx="2.4" fill="#e0e7ff" />
+          <path d="M19.2 17H24.8L44.8 47H39.2L19.2 17Z" fill="#c7d2fe" />
+          <circle cx="50" cy="14" r="3.2" fill="#f2705c" />
         </svg>
-        <div>
-          <div class="brand-title">诺维 AI</div>
-          <div class="brand-sub">NUVIORA HUB</div>
-        </div>
+        <span class="brand-name">诺维 AI</span>
+        <span class="brand-ver" id="nav-ver">v1.6.0</span>
       </a>
+
       <nav class="nav-links">
-        <a href="#features">核心能力</a>
-        <a href="#skills">9 款严选技能</a>
-        <a href="#contact">领体验密钥</a>
+        <a href="#engine">三舱引擎</a>
+        <a href="#bento">核心亮点</a>
+        <a href="#skills">实战技能</a>
+        <a href="#contact">扫码领 Key</a>
         <a href="#faq">常见问题</a>
       </nav>
-      <div class="nav-actions">
-        <a class="btn-ghost" href="#contact">专属顾问</a>
-        <a class="btn-nav-primary" href="https://github.com/tangchengjiao/nuviora-hub/releases" target="_blank" rel="noopener">发布历史</a>
+
+      <div class="nav-right">
+        <a class="nav-ghost" href="https://api.nuviora.pro" target="_blank" rel="noopener">余额控制台</a>
+        <a class="nav-cta" id="nav-dl-btn" href="#download">免费下载 →</a>
       </div>
     </div>
   </header>
 
   <main>
-    <!-- Ultra-Clean 4-Layer Split Hero -->
-    <section class="hero">
-      <div class="container hero-grid">
-        <div>
-          <!-- Layer 1: Compact Status Pill -->
-          <div class="pill">
-            <span class="pill-dot"></span>
-            <span id="version-pill">v1.6.0 正式版 · Win & Mac 免费下载 · 仅 2 MB</span>
+    <!-- ==================== HERO ==================== -->
+    <section class="hero" id="download">
+      <div class="hero-aurora" aria-hidden="true">
+        <div class="aurora-orb orb-1"></div>
+        <div class="aurora-orb orb-2"></div>
+        <div class="aurora-orb orb-3"></div>
+      </div>
+
+      <div class="container hero-content">
+        <!-- Typing Status Pill -->
+        <div class="typing-pill">
+          <span class="pulse-dot"></span>
+          <span id="typing-text">国内免代理直装官方 Codex · 实测 15.7 MB/s</span><span class="type-caret"></span>
+        </div>
+
+        <!-- Centered 64px Headline + TrueFocus Corner Brackets -->
+        <h1 class="hero-h1">
+          新一代 AI 桌面工作台<br />
+          <span class="focus-row" id="focus-row">
+            <span class="focus-frame" id="focus-frame">
+              <span class="focus-corner fc-tl"></span>
+              <span class="focus-corner fc-tr"></span>
+              <span class="focus-corner fc-bl"></span>
+              <span class="focus-corner fc-br"></span>
+            </span>
+            <span class="focus-word active" data-idx="0">国内直装</span>
+            <span class="focus-word blurred" data-idx="1">三舱秒切</span>
+            <span class="focus-word blurred" data-idx="2">余额直看</span>
+          </span>
+        </h1>
+
+        <p class="hero-sub">
+          2 分钟配通官方 Codex 桌面端，免代理直装、多号安全互切、免登录查实时余额。
+        </p>
+
+        <!-- 4 Rounded-Full Pill CTAs -->
+        <div class="hero-ctas">
+          <a id="primary-dl-btn" class="pill-btn pill-primary" href="#">
+            <span id="primary-dl-text">免费下载 Windows 版</span> →
+          </a>
+          <a id="link-mac-arm" class="pill-btn pill-light" href="#">Mac (M 芯片)</a>
+          <a id="link-mac-x64" class="pill-btn pill-light" href="#">Mac (Intel)</a>
+          <a class="pill-btn pill-light" href="#contact">
+            <span class="pill-new-tag">FREE</span>
+            扫码领体验 Key →
+          </a>
+        </div>
+
+        <!-- Clean 1-Line Meta Strip -->
+        <div class="hero-meta">
+          <span class="mono" id="version-meta">v1.6.0 · Win & Mac · 约 2.6 MB</span>
+          <span>·</span>
+          <a id="link-win" href="#" style="text-decoration:underline;text-underline-offset:3px;">Win (.exe)</a>
+          <span>·</span>
+          <span>线路：</span>
+          <button type="button" id="mirror-cycle-btn" class="route-chip">国内高速直连 ▾</button>
+          <span>·</span>
+          <a href="#faq" style="color:var(--accent-dark);font-weight:600;">3 秒放行指南</a>
+        </div>
+
+        <!-- 3-Column Vector Illustrated Workflow (TikHub Signature!) -->
+        <div class="hero-steps">
+          <div class="step-illu-card">
+            <div class="step-svg-wrap">
+              <svg width="210" height="106" viewBox="0 0 210 106" fill="none">
+                <rect x="24" y="18" width="54" height="68" rx="10" fill="#fff" stroke="#c7d2fe" stroke-width="1.5" />
+                <rect x="33" y="30" width="24" height="5" rx="2.5" fill="#e0e7ff" />
+                <rect x="33" y="40" width="36" height="4" rx="2" fill="#eef2ff" />
+                <rect x="33" y="64" width="10" height="12" rx="3" fill="#c7d2fe" />
+                <rect x="46" y="56" width="10" height="20" rx="3" fill="#6366f1" />
+                <rect x="59" y="60" width="10" height="16" rx="3" fill="#a5b4fc" />
+                <path d="M84 52 H126" stroke="#6366f1" stroke-width="2" class="dash-flow" />
+                <circle cx="105" cy="52" r="4" fill="#f2705c" />
+                <g class="svg-float">
+                  <rect x="132" y="16" width="56" height="72" rx="12" fill="#fff" stroke="#4338ca" stroke-width="1.8" />
+                  <circle cx="184" cy="20" r="9" fill="#10b981" />
+                  <path d="M180 20L183 23L188 17.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  <rect x="142" y="32" width="36" height="6" rx="3" fill="#4338ca" />
+                  <rect x="142" y="44" width="26" height="4" rx="2" fill="#c7d2fe" />
+                  <rect x="142" y="62" width="36" height="14" rx="5" fill="#eef2ff" />
+                  <text x="160" y="72" text-anchor="middle" fill="#4338ca" font-size="8.5" font-weight="700" font-family="monospace">15.7MB/s</text>
+                </g>
+              </svg>
+            </div>
+            <div class="step-head">
+              <span class="step-num">1</span>
+              <span class="step-title">国内免代理直装</span>
+            </div>
+            <p class="step-desc">直连微软国内边缘节点满速拉取正版签名包，断点续传，彻底告别商店卡死。</p>
           </div>
 
-          <!-- Layer 2: Crisp 2-Line Title (Zero orphan chars!) + Short Subtitle -->
-          <h1>
-            国内网络 3 步直装<br />
-            <span class="grad">让 AI 直接帮你造工具</span>
-          </h1>
-          <p class="hero-desc">
-            告别海外账号与命令行：3 步装好 Codex 并解锁全系最新模型，免登录直查美元余额，内置 5 套老板王炸技能（3D 经营大屏 / 本地工作台 / 智能报价器）一键开跑。
+          <div class="step-illu-card">
+            <div class="step-svg-wrap">
+              <svg width="210" height="106" viewBox="0 0 210 106" fill="none">
+                <g class="svg-float">
+                  <rect x="18" y="24" width="56" height="58" rx="12" fill="#fff" stroke="#4338ca" stroke-width="1.7" />
+                  <rect x="28" y="36" width="24" height="5" rx="2.5" fill="#4338ca" />
+                  <rect x="28" y="46" width="36" height="4" rx="2" fill="#e0e7ff" />
+                  <rect x="28" y="55" width="30" height="4" rx="2" fill="#e0e7ff" />
+                  <circle cx="58" cy="68" r="5" fill="#10b981" />
+                </g>
+                <path d="M74 53 C102 53, 102 24, 134 24" stroke="#a5b4fc" stroke-width="1.6" />
+                <path d="M74 53 H134" stroke="#6366f1" stroke-width="1.8" class="dash-flow" />
+                <path d="M74 53 C102 53, 102 82, 134 82" stroke="#a5b4fc" stroke-width="1.6" />
+                <circle cx="104" cy="36" r="3" fill="#10b981" />
+                <circle cx="104" cy="53" r="3.5" fill="#f2705c" />
+                <circle cx="104" cy="70" r="3" fill="#8b5cf6" />
+                <rect x="136" y="13" width="56" height="22" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.3" />
+                <text x="164" y="27" text-anchor="middle" fill="#047857" font-size="9" font-weight="700">官方多号</text>
+                <rect x="136" y="42" width="56" height="22" rx="8" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5" />
+                <text x="164" y="56" text-anchor="middle" fill="#4338ca" font-size="9" font-weight="700">诺维算力</text>
+                <rect x="136" y="71" width="56" height="22" rx="8" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.3" />
+                <text x="164" y="85" text-anchor="middle" fill="#6d28d9" font-size="9" font-weight="700">第三方站</text>
+              </svg>
+            </div>
+            <div class="step-head">
+              <span class="step-num">2</span>
+              <span class="step-title">三舱多号一键秒切</span>
+            </div>
+            <p class="step-desc">官方会员多号快照隔离、诺维多密钥自由改名、第三方站点自动聚合，互不覆盖。</p>
+          </div>
+
+          <div class="step-illu-card">
+            <div class="step-svg-wrap">
+              <svg width="210" height="106" viewBox="0 0 210 106" fill="none">
+                <rect x="22" y="16" width="166" height="44" rx="14" fill="#fff" stroke="#c7d2fe" stroke-width="1.5" stroke-dasharray="4 3" />
+                <g class="svg-float-delay">
+                  <circle cx="54" cy="38" r="14" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5" />
+                  <text x="54" y="41.5" text-anchor="middle" fill="#4338ca" font-size="10" font-weight="800" font-family="monospace">$</text>
+                  <circle cx="105" cy="38" r="14" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" />
+                  <path d="M99 38L103.5 42L111 34" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="156" cy="38" r="14" fill="#fff1f2" stroke="#f2705c" stroke-width="1.5" />
+                  <path d="M156 31L158.5 36.2L164 37L160 40.8L161 46L156 43.3L151 46L152 40.8L148 37L153.5 36.2L156 31Z" fill="#f2705c" />
+                </g>
+                <rect x="34" y="70" width="142" height="22" rx="11" fill="#1e1e2e" />
+                <circle cx="48" cy="81" r="3.5" fill="#10b981" />
+                <text x="110" y="84.5" text-anchor="middle" fill="#e0e7ff" font-size="9.5" font-weight="600" font-family="monospace">$20.00 USD · 19 Models</text>
+              </svg>
+            </div>
+            <div class="step-head">
+              <span class="step-num">3</span>
+              <span class="step-title">余额直看 · 开箱干活</span>
+            </div>
+            <p class="step-desc">免登录实时直查美元余额，自动解锁完整模型下拉，内置 9 款王炸 + 25 万技能。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== METRICS STRIP ==================== -->
+    <section class="metrics-sec">
+      <div class="container">
+        <div class="metrics-eyebrow">BUILT FOR CREATORS, FOUNDERS & AI POWER USERS</div>
+        <div class="metrics-grid">
+          <div>
+            <div class="metric-val">15.7<span> MB/s</span></div>
+            <div class="metric-lbl">国内无代理官方 CDN 实测满速</div>
+          </div>
+          <div>
+            <div class="metric-val">3<span> 大专属舱</span></div>
+            <div class="metric-lbl">官方多号 · 诺维钱包 · 第三方站点</div>
+          </div>
+          <div>
+            <div class="metric-val">$0.01<span> 实时</span></div>
+            <div class="metric-lbl">免登录直看密钥限额与钱包余额</div>
+          </div>
+          <div>
+            <div class="metric-val">250K<span>+</span></div>
+            <div class="metric-lbl">严选实战包 + SkillHub 开放技能</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: 3D STACKED INTERACTIVE COCKPIT ==================== -->
+    <section class="sec" id="engine">
+      <div class="container">
+        <div class="split-deck">
+          <div>
+            <div class="sec-eyebrow">● TRIPLE-WAY ACCOUNT ENGINE</div>
+            <h2 class="sec-h2">一个窗口，掌控全部<br />官方号与中转算力</h2>
+            <p class="sec-lead">
+              点左侧任意通道，实时预览桌面端三舱调度与 Codex 模型解锁效果。
+            </p>
+
+            <div class="mode-pills" id="deck-tabs">
+              <button type="button" class="mode-btn active" data-deck="nuviora">
+                <div>
+                  <div class="mode-btn-title">
+                    <span class="mode-dot" style="background:#6366f1;"></span>
+                    诺维算力密钥仓
+                  </div>
+                  <div class="mode-btn-sub">多把密钥自由改名 · 一键批量直查实时美元余额</div>
+                </div>
+                <span class="mono" style="font-size:12px;color:var(--accent);font-weight:700;">→</span>
+              </button>
+
+              <button type="button" class="mode-btn" data-deck="official">
+                <div>
+                  <div class="mode-btn-title">
+                    <span class="mode-dot" style="background:#10b981;"></span>
+                    官方 ChatGPT 多号池
+                  </div>
+                  <div class="mode-btn-sub">Plus / Pro / Team 本地快照隔离 · 2 步防覆盖添加新号</div>
+                </div>
+                <span class="mono" style="font-size:12px;color:var(--muted);font-weight:700;">→</span>
+              </button>
+
+              <button type="button" class="mode-btn" data-deck="custom">
+                <div>
+                  <div class="mode-btn-title">
+                    <span class="mode-dot" style="background:#8b5cf6;"></span>
+                    第三方中转站点聚合
+                  </div>
+                  <div class="mode-btn-sub">OneAPI / NewAPI / OpenRouter 按站归类 · 自动解锁模型下拉</div>
+                </div>
+                <span class="mono" style="font-size:12px;color:var(--muted);font-weight:700;">→</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3D Layered Interactive Deck -->
+          <div class="deck-stage">
+            <div class="deck-back-2"></div>
+            <div class="deck-back-1"></div>
+            <div class="deck-front">
+              <div class="deck-chrome">
+                <div class="win-dots"><span></span><span></span><span></span></div>
+                <span class="mono" style="font-size:11.5px;color:#a1a1aa;" id="deck-chrome-label">nuviora-hub://accounts/nuviora</span>
+                <span class="d-pill" style="background:rgba(16,185,129,0.16);color:#6ee7b7;">● LIVE</span>
+              </div>
+
+              <div class="deck-body">
+                <!-- Panel 1: Nuviora -->
+                <div class="deck-panel active" id="deck-nuviora">
+                  <div class="d-card">
+                    <div class="d-row">
+                      <span class="d-pill" style="background:rgba(99,102,241,0.22);color:#c7d2fe;">诺维主力钱包 · 使用中</span>
+                      <span class="mono" style="font-size:11px;color:#6ee7b7;">免登录直查</span>
+                    </div>
+                    <div class="d-row" style="margin-top:12px;align-items:baseline;">
+                      <div class="d-usd">$20.00 <span style="font-size:13px;color:#94a3b8;font-weight:500;">USD</span></div>
+                      <span style="font-size:12px;color:#94a3b8;">今日消耗 <strong style="color:#fff;">$0.32</strong></span>
+                    </div>
+                    <div class="d-bar-track"><div class="d-bar-fill" style="width:82%;"></div></div>
+                  </div>
+                  <div class="d-card">
+                    <div class="d-row">
+                      <div>
+                        <div style="font-size:13px;font-weight:600;color:#fff;">体验测试限额 Key</div>
+                        <div class="mono" style="font-size:11px;color:#94a3b8;margin-top:2px;">sk-nuv...9a2f · gpt-6.1-sol</div>
+                      </div>
+                      <span class="mono" style="font-size:13px;font-weight:700;color:#7dd3fc;">$0.82 / $1.00</span>
+                    </div>
+                  </div>
+                  <div class="d-chip-grid">
+                    <span class="d-model-chip">gpt-6.1-sol</span>
+                    <span class="d-model-chip">gpt-6.2-astra-pro</span>
+                    <span class="d-model-chip">gpt-6.2-sol</span>
+                    <span class="d-model-chip">codex-auto-review</span>
+                    <span class="d-model-chip">+ 15 models</span>
+                  </div>
+                </div>
+
+                <!-- Panel 2: Official -->
+                <div class="deck-panel" id="deck-official">
+                  <div class="d-card" style="border-color:rgba(16,185,129,0.35);">
+                    <div class="d-row">
+                      <div>
+                        <div style="font-size:14px;font-weight:700;color:#fff;">主力官方 Pro 号</div>
+                        <div class="mono" style="font-size:11.5px;color:#94a3b8;margin-top:3px;">al***@gmail.com · 本地隔离快照</div>
+                      </div>
+                      <span class="d-pill" style="background:rgba(16,185,129,0.2);color:#6ee7b7;">官方 · Pro Lite</span>
+                    </div>
+                  </div>
+                  <div class="d-card">
+                    <div class="d-row">
+                      <div>
+                        <div style="font-size:14px;font-weight:700;color:#fff;">公司 Team 协作号</div>
+                        <div class="mono" style="font-size:11.5px;color:#94a3b8;margin-top:3px;">wo***@company.io · 随时互切</div>
+                      </div>
+                      <span class="d-pill" style="background:rgba(255,255,255,0.1);color:#e4e4e7;">一键切换 →</span>
+                    </div>
+                  </div>
+                  <div class="d-card" style="background:rgba(16,185,129,0.1);border-color:rgba(16,185,129,0.25);font-size:12px;color:#a7f3d0;">
+                    ✓ 官方触发 5 小时限流？点击右侧 1 秒切至诺维算力无缝续命，原登录态绝不丢失。
+                  </div>
+                </div>
+
+                <!-- Panel 3: Custom -->
+                <div class="deck-panel" id="deck-custom">
+                  <div class="d-card" style="border-color:rgba(139,92,246,0.35);">
+                    <div class="d-row" style="margin-bottom:10px;">
+                      <span style="font-size:13.5px;font-weight:700;color:#fff;">自建 OneAPI 高速站</span>
+                      <span class="d-pill" style="background:rgba(139,92,246,0.25);color:#ddd6fe;">2 把密钥</span>
+                    </div>
+                    <div class="d-row" style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);font-size:12px;">
+                      <span>电商出图专用 Key</span>
+                      <span class="mono" style="color:#c4b5fd;">gpt-6.2-astra</span>
+                    </div>
+                    <div class="d-row" style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);font-size:12px;margin-top:6px;">
+                      <span>文案写作备用 Key</span>
+                      <span class="mono" style="color:#c4b5fd;">gpt-6.1-sol</span>
+                    </div>
+                  </div>
+                  <div class="d-card">
+                    <div class="d-row">
+                      <div>
+                        <div style="font-size:13px;font-weight:700;color:#fff;">OpenRouter 国际聚合</div>
+                        <div class="mono" style="font-size:11px;color:#94a3b8;margin-top:2px;">openrouter.ai/api/v1 · 1 把密钥</div>
+                      </div>
+                      <span class="d-pill" style="background:rgba(16,185,129,0.18);color:#6ee7b7;">目录已同步</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4: CROSSHAIR 1px BENTO GRID ==================== -->
+    <section class="sec" id="bento" style="padding-top:32px;">
+      <div class="container">
+        <div class="sec-eyebrow">● DESIGNED FOR ZERO FRICTION</div>
+        <h2 class="sec-h2">把复杂藏进底层，把爽感留给眼前</h2>
+        <p class="sec-lead">4 处看得见的核心可视化能力，小白 3 分钟上手，老手用着更顺手。</p>
+
+        <div class="bento-shell">
+          <div class="bento-grid">
+            <!-- Cell 1: China Direct CDN -->
+            <div class="bento-cell">
+              <div>
+                <span class="bento-tag">FE3 DIRECT CDN</span>
+                <h3 class="bento-title">国内无代理满速直装 Codex</h3>
+                <p class="bento-desc">跳过卡死的微软商店客户端，直连国内边缘缓存，自动完成 SHA-1 与 OpenAI 数字签名双校验。</p>
+              </div>
+              <div class="viz-box">
+                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
+                  <span>OpenAI.Codex_26.1201.msix</span>
+                  <span class="mono" style="color:var(--accent-dark);">15.7 MB/s · 剩 34 秒</span>
+                </div>
+                <div class="speed-bar-track"><div class="speed-bar-fill"></div></div>
+                <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
+                  <span>✓ 微软国内 CDN</span>
+                  <span>✓ SHA-1 一致</span>
+                  <span>✓ OpenAI 签名通过</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bento-vline"></div>
+
+            <!-- Cell 2: Before vs After Model Catalog -->
+            <div class="bento-cell">
+              <div>
+                <span class="bento-tag">MODEL CATALOG FIX</span>
+                <h3 class="bento-title">彻底修复「自定义 中」选不了模型</h3>
+                <p class="bento-desc">自动合成新版 Codex 专用本地模型目录，接入任意中转站也能在底部自由下拉选模型。</p>
+              </div>
+              <div class="compare-row">
+                <div class="cmp-bad">
+                  <div style="font-weight:700;margin-bottom:4px;">✕ 手动改 config.toml</div>
+                  <div>底部仅显「自定义 中」，下拉空白无法切换。</div>
+                </div>
+                <div class="cmp-good">
+                  <div style="font-weight:700;margin-bottom:4px;">✓ Nuviora Hub 自动合成</div>
+                  <div>完整解锁 19+ 全系模型，自由下拉即切即用。</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Crosshair Horizontal Divider with Center Dot -->
+            <div class="bento-hline"><span class="bento-cross-dot"></span></div>
+
+            <!-- Cell 3: 3-Step Beginner Wizard -->
+            <div class="bento-cell">
+              <div>
+                <span class="bento-tag">ONBOARDING WIZARD</span>
+                <h3 class="bento-title">新手 3 步开机向导 · 智能跳步</h3>
+                <p class="bento-desc">首次打开一步步带你装好软件、领/填 Key 并一键跑出第一份成品；老手随时跳过零打扰。</p>
+              </div>
+              <div class="mini-stepper">
+                <div class="mini-step"><span>STEP 01</span>一键直装软件</div>
+                <div class="mini-step"><span>STEP 02</span>扫码领/填 Key</div>
+                <div class="mini-step" style="border-color:var(--accent);background:var(--accent-light);"><span>STEP 03</span>选场景即刻出片</div>
+              </div>
+            </div>
+
+            <div class="bento-vline"></div>
+
+            <!-- Cell 4: Local-First Privacy & Cloud Self-Healing -->
+            <div class="bento-cell">
+              <div>
+                <span class="bento-tag">LOCAL-FIRST VAULT</span>
+                <h3 class="bento-title">凭证 100% 存本机 · 云端热配置自愈</h3>
+                <p class="bento-desc">所有官方快照与中转密钥仅存于本机硬盘，绝不上传；微软/官方源变动自动热更新自愈。</p>
+              </div>
+              <div class="viz-box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <div>
+                  <div class="mono" style="font-size:12px;font-weight:700;color:var(--ink);">~/.codex/nuviora_profiles.json</div>
+                  <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">无损修改 config.toml · 完整保留你的 MCP 配置</div>
+                </div>
+                <span class="mono" style="font-size:11px;font-weight:700;color:#059669;background:#ecfdf5;padding:4px 10px;border-radius:999px;">0 UPLOAD</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 5: DARK FOCAL ANCHOR — INTERACTIVE SKILLS ==================== -->
+    <section class="sec" id="skills" style="padding-top:24px;">
+      <div class="container">
+        <div class="dark-anchor">
+          <div class="sec-eyebrow" style="color:#a5b4fc;">● READY-TO-RUN WORKFLOWS</div>
+          <h2 class="sec-h2" style="color:#fff;">内置 9 款王炸严选 + 25 万 SkillHub 技能</h2>
+          <p class="sec-lead" style="color:#a1a1aa;max-width:660px;">
+            点选左侧任意场景预览效果，桌面端 1 键装入 Codex 即可出成品。
           </p>
 
-          <!-- Layer 3: Clean Single-Row CTA -->
-          <div class="cta-row">
-            <a id="primary-dl-btn" class="btn-primary" href="https://github.com/tangchengjiao/nuviora-hub/releases/latest">
-              <span id="primary-dl-text">免费下载 Windows 版</span>
-            </a>
-            <a class="btn-outline" href="#contact">开通算力密钥</a>
-          </div>
+          <div class="skill-switcher">
+            <div class="skill-tabs" id="skill-tabs"></div>
 
-          <!-- Layer 4: Clean 2-Line Meta Info (Guaranteed Zero Orphan Wrap!) -->
-          <div class="meta-strip">
-            <div class="meta-line">
-              <span>其他版本：</span>
-              <a id="link-mac-arm" href="#">Mac (Apple 芯片)</a>
-              <span class="meta-sep">·</span>
-              <a id="link-mac-x64" href="#">Mac (Intel)</a>
-              <span class="meta-sep">·</span>
-              <a id="link-win" href="#">Win (.exe)</a>
-            </div>
-            <div class="meta-line">
-              <span>下载线路：</span>
-              <button type="button" id="mirror-cycle-btn" class="mirror-btn">国内高速直连 ▾</button>
-              <span class="meta-sep">｜</span>
-              <span>首次遇安全提示？</span>
-              <a href="#faq-safe" style="color:var(--primary);">3 秒放行说明 →</a>
-            </div>
-          </div>
-        </div>
-
-        <!-- Clean Sidebar-less App Preview (Matches v1.6.0 Desktop 1:1!) -->
-        <div class="app-frame" aria-label="诺维 AI v1.6.0 桌面端预览">
-          <div class="app-chrome">
-            <div class="dots"><span></span><span></span><span></span></div>
-            <div style="font-size:12px;font-weight:800;color:#334155;">诺维 AI · Nuviora Hub</div>
-            <div class="seg-tabs">
-              <button type="button" class="active" data-preview="dash">工作台</button>
-              <button type="button" data-preview="skills">账号 / 技能</button>
-            </div>
-          </div>
-
-          <!-- Preview 1: Airy Workspace (Only 3 Clean Blocks) -->
-          <div class="app-canvas" id="preview-dash">
-            <div class="p-banner">
+            <div class="skill-stage" id="skill-stage">
               <div>
-                <div style="font-size:13.5px;font-weight:700;">● Codex 桌面端已就绪 <span style="font-size:11px;opacity:.75;margin-left:6px;font-family:monospace;">gpt-6.1-sol</span></div>
-                <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">配置已保存 · 支持对话、原生生图与联网</div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <span id="sk-badge" class="d-pill" style="background:rgba(99,102,241,0.26);color:#c7d2fe;"></span>
+                  <span id="sk-cat" class="mono" style="font-size:11.5px;color:#94a3b8;"></span>
+                </div>
+                <h3 id="sk-name" style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:#fff;margin-top:14px;"></h3>
+                <p id="sk-summary" style="font-size:14.5px;color:#d4d4d8;margin-top:10px;line-height:1.7;"></p>
               </div>
-              <div style="background:#3b82f6;padding:7px 14px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap;">立即启动 Codex</div>
-            </div>
 
-            <div class="p-quota">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <span style="font-size:11px;font-weight:700;color:#4338ca;background:#eef2ff;padding:3px 10px;border-radius:999px;">● 钱包余额 · 免登录直查</span>
-                <span style="font-size:11px;font-weight:700;color:#059669;background:#ecfdf5;padding:3px 9px;border-radius:8px;">余额充足</span>
+              <div>
+                <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#94a3b8;text-transform:uppercase;margin-bottom:8px;">
+                  EXAMPLE PROMPT IN CODEX
+                </div>
+                <div class="skill-prompt-box">
+                  <div id="sk-prompt"></div>
+                  <button type="button" class="skill-copy-btn" id="sk-copy-btn">复制实战指令</button>
+                </div>
               </div>
-              <div class="p-usd">$999.00 <span style="font-size:12px;font-weight:700;color:#64748b;">USD</span></div>
-              <div style="margin-top:12px;padding-top:10px;border-top:1px solid #f1f5f9;font-size:12px;color:#64748b;display:flex;gap:16px;flex-wrap:wrap;">
-                <span>今日消耗 <strong style="color:#0f172a;">$0.32</strong></span>
-                <span>·</span>
-                <span>累计消耗 <strong style="color:#0f172a;">$5.80</strong></span>
-                <span>·</span>
-                <span>已解锁 <strong style="color:#2563eb;">19 个全系模型</strong></span>
-              </div>
-            </div>
-
-            <div class="p-foot" style="flex-wrap:wrap;gap:8px;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span style="padding:2px 8px;border-radius:6px;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;">● 官方 Pro Lite</span>
-                <span style="padding:2px 8px;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:700;border:1px solid #93c5fd;">● 诺维算力 · 使用中</span>
-                <span style="padding:2px 8px;border-radius:6px;background:#f5f3ff;color:#6d28d9;font-size:11px;font-weight:700;">● 第三方中转</span>
-              </div>
-              <span style="font-size:11.5px;color:#059669;font-weight:700;">✓ 完整模型下拉已解锁</span>
             </div>
           </div>
 
-          <!-- Preview 2: Airy 2x2 Skills -->
-          <div class="app-canvas" id="preview-skills" style="display:none;">
-            <div style="display:flex;gap:8px;align-items:center;">
-              <span style="padding:5px 12px;border-radius:8px;background:#0f172a;color:#fff;font-size:12px;font-weight:700;">⭐ 诺维严选 (9)</span>
-              <span style="padding:5px 12px;border-radius:8px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;">🌐 SkillHub 广场 (25 万+)</span>
-            </div>
-            <div class="p-skill-grid">
-              <div class="p-skill-card">
-                <div style="font-size:11px;color:#4f46e5;font-weight:700;">老板王炸 · 强烈推荐</div>
-                <div style="font-size:13px;font-weight:800;margin:4px 0;">3D 交互式经营驾驶舱大屏</div>
-                <div style="font-size:11.5px;color:#64748b;">丢进月度销售表，2 分钟出可点击筛选的 3D BI 大屏</div>
-              </div>
-              <div class="p-skill-card">
-                <div style="font-size:11px;color:#4f46e5;font-weight:700;">老板王炸 · 省 SaaS 费</div>
-                <div style="font-size:13px;font-weight:800;margin:4px 0;">专属本地 HTML 业务工作台</div>
-                <div style="font-size:11.5px;color:#64748b;">2 分钟造轻量进销存 / CRM 看板，本地存数导 Excel</div>
-              </div>
-              <div class="p-skill-card">
-                <div style="font-size:11px;color:#059669;font-weight:700;">老板王炸 · 谈单神器</div>
-                <div style="font-size:13px;font-weight:800;margin:4px 0;">专属智能报价单生成器</div>
-                <div style="font-size:11.5px;color:#64748b;">勾选算价与私密毛利透视，一键导出 A4 专业 PDF</div>
-              </div>
-              <div class="p-skill-card">
-                <div style="font-size:11px;color:#059669;font-weight:700;">老板王炸 · 见客镇场</div>
-                <div style="font-size:13px;font-weight:800;margin:4px 0;">大厂级交互式 HTML 商业提案</div>
-                <div style="font-size:11.5px;color:#64748b;">普通 Word 资料秒变带交互动效的高端网页版画册</div>
-              </div>
-            </div>
+          <div class="skillhub-bar">
+            <span>直连腾讯 <strong>SkillHub 开放广场（254,000+ 技能）</strong> · 支持按下载/收藏/最新无限翻页 · 安装前自动执行 Zip Slip 与高危脚本安检</span>
+            <a href="#download" style="color:#c7d2fe;font-weight:600;white-space:nowrap;">下载体验完整技能库 →</a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Trust Metrics Strip -->
-    <div class="stats-band">
-      <div class="container stats-grid">
-        <div>
-          <div class="stat-num">三栖一键秒切</div>
-          <div class="stat-label">官方会员 · 诺维算力 · 第三方中转</div>
-        </div>
-        <div>
-          <div class="stat-num">完整模型下拉</div>
-          <div class="stat-label">自动生成 Codex 目录 · 告别无法选模型</div>
-        </div>
-        <div>
-          <div class="stat-num">实时 USD 查额</div>
-          <div class="stat-label">免登录直看限额与钱包总余额</div>
-        </div>
-        <div>
-          <div class="stat-num">9 严选 + 25 万+</div>
-          <div class="stat-label">内置实战技能 + 腾讯 SkillHub 广场</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Core Capabilities -->
-    <section id="features" class="sec">
+    <!-- ==================== SECTION 6: SCANNABLE ADVISOR QR ==================== -->
+    <section class="sec" id="contact" style="padding-top:20px;">
       <div class="container">
-        <div class="sec-head">
-          <h2>点点点就能搞定，为普通人而生的 4 大设计</h2>
-          <p>把原本繁琐的命令行、配置文件、余额查询与技能安装，浓缩成极简操作</p>
-        </div>
-        <div class="grid-4">
-          <div class="card">
-            <div>
-              <div class="badge-num">01</div>
-              <h3>国内无代理直装 Codex</h3>
-              <p>Windows 直连微软官方国内边缘 CDN 下载最新正版签名包（支持断点续传与实时网速显示），无需打开微软商店、无需改系统地区；同时支持直链与离线包拖入自动验签安装。</p>
-            </div>
-          </div>
-          <div class="card">
-            <div>
-              <div class="badge-num">02</div>
-              <h3>免登录直看实时美元余额</h3>
-              <p>贴入密钥自动识别「体验限额」与「账户钱包余额」双模式，实时展示今日消耗与低额预警，无需跳转网页登录。</p>
-            </div>
-          </div>
-          <div class="card">
-            <div>
-              <div class="badge-num">03</div>
-              <h3>三舱多号管理 + 站点聚合</h3>
-              <p>全新「账号与中转」三舱：官方多号池安全向导、诺维多密钥自由改名与批量直查余额、第三方中转按站点自动聚合分组，一键秒切并解锁完整模型下拉。</p>
-            </div>
-          </div>
-          <div class="card">
-            <div>
-              <div class="badge-num">04</div>
-              <h3>9 款严选 + SkillHub 广场</h3>
-              <p>内置 9 款面向电商、自媒体与办公的开箱即用技能，并直连腾讯 SkillHub 搜索 25 万+ 社区技能，安装前自动安检。</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3x3 Curated Skills Grid (9 High-Value Skills!) -->
-    <section id="skills" class="sec alt">
-      <div class="container">
-        <div class="sec-head">
-          <h2>内置 9 款「诺维严选」免费实战技能包</h2>
-          <p>打开 Nuviora Hub 切换到「精选技能库」一键安装，前 5 款专为老板打造的王炸工具技能，装好几分钟亲手跑出震撼成品</p>
-        </div>
-        <div class="grid-3" id="skills-grid"></div>
-      </div>
-    </section>
-
-    <!-- Contact & Advisor Support -->
-    <section id="contact" class="sec">
-      <div class="container">
-        <div class="contact-card">
+        <div class="contact-shell">
           <div>
-            <div style="font-size:12px;font-weight:700;color:#7dd3fc;letter-spacing:.06em;margin-bottom:8px;">NUVIORA ADVISOR SERVICE</div>
-            <h2 style="font-size:28px;font-weight:800;line-height:1.25;">3 步开启你的 AI 工作台<br />开通算力密钥或团队分账？联系专属顾问</h2>
-            <div class="contact-steps">
-              <div class="c-step"><span>1</span><div>点击上方免费下载并安装 <strong>诺维 AI · Nuviora Hub</strong>（仅约 2 MB，软件与安装不收费）</div></div>
-              <div class="c-step"><span>2</span><div>联系右侧专属顾问开通算力额度（<strong>1 元 = $1 美元算力额度</strong>，后台代开即用密钥；支持装不上全额退）</div></div>
-              <div class="c-step"><span>3</span><div>粘贴密钥即可本地直看实时美元余额，一键拉起 Codex 与 5 大老板王炸技能，几分钟出震撼成品</div></div>
+            <div class="sec-eyebrow">● 1-ON-1 CONCIERGE</div>
+            <h2 class="sec-h2">扫码加专属顾问<br />10 秒领体验 Key</h2>
+            <p class="sec-lead" style="margin-top:10px;">
+              选一个你的需求，手机扫右侧微信或 QQ 二维码，粘贴备注优先通过。
+            </p>
+
+            <div class="scene-pills" id="scene-tabs">
+              <button type="button" class="scene-pill active" data-scene="activate">⚡ 领体验 / 开通 Key</button>
+              <button type="button" class="scene-pill" data-scene="team">🏢 团队 / 大额包</button>
+              <button type="button" class="scene-pill" data-scene="install">🛠️ 离线包协助</button>
+              <button type="button" class="scene-pill" data-scene="custom">🤝 代理 / 定制</button>
             </div>
-            <a href="https://api.nuviora.pro" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#93c5fd;font-weight:600;">
-              已有网页账号？前往官网余额控制台 (api.nuviora.pro) ↗
-            </a>
+
+            <div class="remark-strip">
+              <div class="remark-txt" id="remark-preview">【开通密钥-Win】已装Nuviora Hub，咨询开通算力额度</div>
+              <button type="button" class="remark-copy" id="copy-remark-btn">复制备注</button>
+            </div>
+
+            <div style="margin-top:14px;font-size:12.5px;color:var(--muted);">
+              已有网页账号？<a href="https://api.nuviora.pro" target="_blank" rel="noopener" style="color:var(--accent-dark);font-weight:600;">前往余额控制台 (api.nuviora.pro) ↗</a>
+            </div>
           </div>
 
-          <div class="advisor-box">
-            <div style="font-size:14px;font-weight:800;margin-bottom:10px;">扫码添加专属顾问（或一键复制微信号 / QQ，优先通过）</div>
-            <div class="scene-tabs" id="scene-tabs">
-              <button type="button" data-scene="activate" class="active">⚡ 开通密钥</button>
-              <button type="button" data-scene="team">🏢 老板/团队包</button>
-              <button type="button" data-scene="install">🛠️ 离线包/远程</button>
-              <button type="button" data-scene="custom">🤝 企业定制</button>
+          <div class="qr-pair">
+            <div class="qr-tile">
+              <div class="qr-box">
+                <img src="./assets/qr-wechat.png" alt="微信扫码 赛科 SK10209" />
+              </div>
+              <div class="qr-title">微信扫码 · 赛科</div>
+              <button type="button" class="qr-copy-btn" id="copy-wx-btn">复制 SK10209</button>
             </div>
 
-            <div class="id-row">
-              <div class="qr-card">
-                <div class="qr-img-wrap">
-                  <img src="./assets/qr-wechat.png" alt="微信扫码 赛科 SK10209" />
-                </div>
-                <div style="font-size:11.5px;color:#6ee7b7;font-weight:700;">微信扫码 · 赛科</div>
-                <button type="button" class="id-btn" id="copy-wx-btn">
-                  <span style="font-size:13px;font-family:monospace;font-weight:800;">复制 SK10209</span>
-                </button>
+            <div class="qr-tile">
+              <div class="qr-box">
+                <img src="./assets/qr-qq.png" alt="QQ 扫码 2693763435" />
               </div>
-              <div class="qr-card">
-                <div class="qr-img-wrap">
-                  <img src="./assets/qr-qq.png" alt="QQ 扫码 2693763435" />
-                </div>
-                <div style="font-size:11.5px;color:#93c5fd;font-weight:700;">QQ 扫码 · 专属顾问</div>
-                <button type="button" class="id-btn" id="copy-qq-btn">
-                  <span style="font-size:13px;font-family:monospace;font-weight:800;">复制 2693763435</span>
-                </button>
-              </div>
-            </div>
-
-            <div style="font-size:11.5px;color:#cbd5e1;margin-bottom:6px;">
-              加好友时顺手粘贴下方专属备注（备注清晰优先通过）：
-            </div>
-            <div class="remark-bar">
-              <div class="remark-text" id="remark-preview">【开通密钥-Win】已装Nuviora Hub，咨询开通算力额度</div>
-              <button type="button" class="btn-copy-sm" id="copy-remark-btn">复制备注</button>
+              <div class="qr-title">QQ 扫码 · 专属顾问</div>
+              <button type="button" class="qr-copy-btn" id="copy-qq-btn">复制 2693763435</button>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 2-Column FAQ -->
-    <section id="faq" class="sec alt">
+    <!-- ==================== SECTION 7: CONCISE FAQ ==================== -->
+    <section class="sec" id="faq" style="padding-top:16px;">
       <div class="container">
-        <div class="sec-head">
-          <h2>常见问题速查</h2>
-          <p>安全放行、美元额度与离线安装疑问 30 秒搞懂</p>
-        </div>
+        <div class="sec-eyebrow">● QUICK ANSWERS</div>
+        <h2 class="sec-h2">常见问题速查</h2>
+
         <div class="faq-grid">
-          <details id="faq-safe" open>
-            <summary>首次打开遇 Windows 蓝框或 Mac 安全提示怎么办？</summary>
-            <p>免费桌面配置工具未购买商业代码签名证书。Windows 弹出“已保护你的电脑”时，点「更多信息 → 仍要运行」；macOS 15+ 遇拦截时，打开「系统设置 → 隐私与安全性」下滑点「仍要打开」即可。所有凭证仅存本机，绝不上传。</p>
+          <details class="faq-item" open>
+            <summary>下载或安装时遇浏览器拦截 / Windows 蓝框怎么办？</summary>
+            <p>免费工具暂未购买商业代码签名证书。Chrome/Edge 点「保留 / 仍要下载」；Windows 蓝框点「更多信息 → 仍要运行」；macOS 15+ 到「系统设置 → 隐私与安全性」点「仍要打开」即可。</p>
           </details>
-          <details open>
-            <summary>没有网页账号密码，只拿到了一个 sk- 密钥，能看到余额吗？</summary>
-            <p>完全可以！在 Nuviora Hub 粘贴密钥后，软件会自动在本地实时拉取当前密钥的美元余额（自动区分「体验限额」与「钱包总余额」）与今日消耗，完全不需要去网页登录。</p>
+          <details class="faq-item" open>
+            <summary>没有网页账号密码，只有 sk- 密钥，能看美元余额吗？</summary>
+            <p>完全可以。贴入密钥后，桌面端直接在本地实时查询剩余美元余额、单钥限额与今日消耗，无需网页登录。</p>
           </details>
-          <details open>
-            <summary>我本来就有 ChatGPT 官方会员，可以和中转站一起切换用吗？</summary>
-            <p>完全可以！v1.6.0 全新「账号与中转」三舱支持收录任意多个官方会员账号（内置 2 步防覆盖添加向导）、多把诺维算力密钥（自由改名与批量查额）以及按站点聚合的第三方中转站，随时一键互切并自动重启 Codex，互不覆盖、绝不丢失官方登录态。</p>
+          <details class="faq-item">
+            <summary>我本来就有 ChatGPT 官方会员，能和中转站一起用吗？</summary>
+            <p>完全可以。v1.6.0 内置「账号与中转」三舱，支持收纳多个官方会员号、多把诺维密钥及第三方中转站一键互切，本地快照隔离绝不覆盖登录态。</p>
           </details>
-          <details>
-            <summary>为什么以前接中转站后 Codex 底部只显示「自定义 中」选不了模型？</summary>
-            <p>因为新版 Codex 桌面端读取本地专用模型目录格式，直接填中转 URL 无法解析。Nuviora Hub v1.4.0 会自动合成兼容新版 Codex 的本地模型目录并写入配置，重启后即可在 Codex 内自由下拉切换全部模型。</p>
+          <details class="faq-item">
+            <summary>国内网络没有代理，能直接装官方 Codex 吗？</summary>
+            <p>可以。桌面端内置微软国内边缘节点直连通道，跳过微软商店直接满速下载正版签名包，自动验签安装并支持断点续传。</p>
           </details>
-          <details>
-            <summary>国内网络没有代理，也能直接下载安装官方 Codex 吗？</summary>
-            <p>完全可以！v1.4.0 内置微软官方底层边缘节点直连通道，跳过易卡死的微软商店客户端，直接从微软国内缓存 CDN 满速拉取带官方签名的最新正版安装包，自动校验 SHA-1 与数字签名后一键装好，支持断点续传。</p>
+          <details class="faq-item">
+            <summary>Mac 怎么分辨选 M 芯片还是 Intel 版？</summary>
+            <p>点屏幕左上角  →「关于本机」：芯片为 Apple M1/M2/M3/M4 选「Mac (M 芯片)」，写 Intel Core 选「Mac (Intel)」。</p>
           </details>
-          <details>
-            <summary>Mac 怎么分辨选 Apple 芯片还是 Intel 芯片版？</summary>
-            <p>点屏幕左上角  →「关于本机」：芯片为 Apple M1/M2/M3/M4（2020 年底以后的新款 Mac）选 Apple 芯片版；写 Intel Core 选 Intel 芯片版。</p>
-          </details>
-          <details>
-            <summary>SkillHub 广场里的第三方社区技能安全吗？</summary>
-            <p>安装前软件会自动执行 Zip Slip 路径防护与静态安全扫描：直接阻断高危可执行程序与窃密风险，含脚本的技能会弹窗展示文件清单供你二次确认。</p>
+          <details class="faq-item">
+            <summary>SkillHub 广场的社区技能安全吗？</summary>
+            <p>安装前软件会自动执行 Zip Slip 路径防护与静态脚本安检，高危代码直接阻断，含脚本技能弹窗二次确认后才会写入本地。</p>
           </details>
         </div>
       </div>
     </section>
   </main>
 
+  <!-- ==================== DARK FOOTER ==================== -->
   <footer>
     <div class="container">
-      <div style="font-weight:700;color:#334155;">诺维 AI · Nuviora Hub（版权所有 · 仅供个人免费使用）</div>
-      <p class="disclaimer">
-        合规与免责声明：本软件为诺维 AI 独立开发的第三方本地配置、额度看板与技能管理工具，版权归诺维 AI 所有（未经书面许可禁止二次分发、修改或商业复用），与 OpenAI、Microsoft 及任何模型厂商均无官方关联。本站不托管、不修改任何第三方闭源商业软件安装包，相关商标与著作权归其各自权利人所有。技能广场部分数据来源于腾讯 SkillHub 开放社区（skillhub.cn），版权归各原作者所有。
+      <div class="foot-top">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:15px;font-weight:700;color:#fff;letter-spacing:-0.02em;">诺维 AI · Nuviora Hub</span>
+          <span class="mono" style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.08);color:#c7d2fe;">v1.6.0</span>
+        </div>
+        <div class="foot-links">
+          <a href="#download">下载客户端</a>
+          <a href="#engine">三舱引擎</a>
+          <a href="#skills">实战技能</a>
+          <a href="#contact">联系顾问</a>
+          <a href="https://api.nuviora.pro" target="_blank" rel="noopener">余额控制台</a>
+        </div>
+      </div>
+      <p class="foot-legal">
+        版权所有 © 2026 诺维 AI（All Rights Reserved，仅供个人免费使用，未经书面授权禁止复制、修改、二次分发或商业复用）。本软件为独立第三方本地配置与技能管理工具，与 OpenAI、Microsoft 及任何模型厂商无官方关联；本站不托管任何第三方闭源商业安装包；SkillHub 社区数据版权归各原作者所有。
       </p>
     </div>
   </footer>
 
+  <!-- Toast & Download Helper Modals -->
   <div id="toast"></div>
-  <div id="wx-overlay" onclick="this.style.display='none'">
-    <div class="wx-card" onclick="event.stopPropagation()">
-      <div style="font-size:15px;font-weight:800;margin-bottom:8px;">↗ 请在系统浏览器中打开下载</div>
-      <p style="font-size:13px;color:#cbd5e1;line-height:1.6;">微信 / QQ 内置浏览器会拦截电脑安装包下载。请点击右上角 <strong>「···」</strong> → 选择 <strong>「在浏览器中打开」</strong> 即可高速下载！</p>
-      <button type="button" onclick="document.getElementById('wx-overlay').style.display='none'" style="margin-top:14px;width:100%;padding:8px;border:none;border-radius:10px;background:#3b82f6;color:#fff;font-weight:700;cursor:pointer;">我知道了</button>
+
+  <div id="wx-overlay" class="modal-mask" onclick="this.style.display='none'">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px;">↗ 请在系统浏览器中打开下载</div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.65;">微信 / QQ 内置浏览器会拦截电脑安装包。请点右上角 <strong>「···」</strong> → <strong>「在浏览器中打开」</strong> 即可满速下载。</p>
+      <button type="button" onclick="document.getElementById('wx-overlay').style.display='none'" style="margin-top:16px;width:100%;padding:10px;border:none;border-radius:12px;background:var(--ink);color:#fff;font-weight:600;cursor:pointer;">我知道了</button>
     </div>
   </div>
 
-  <div id="dl-guide-overlay" onclick="this.style.display='none'">
-    <div class="dl-guide-card" onclick="event.stopPropagation()">
+  <div id="dl-guide-overlay" class="modal-mask" onclick="this.style.display='none'">
+    <div class="modal-card" onclick="event.stopPropagation()">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <div style="font-size:15px;font-weight:800;">🎉 已开始下载！首次安装 3 秒放行指南</div>
-        <button type="button" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="border:none;background:transparent;font-size:18px;color:#94a3b8;cursor:pointer;">×</button>
+        <div style="font-size:15.5px;font-weight:700;">🎉 已开始下载 · 3 秒放行指南</div>
+        <button type="button" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="border:none;background:transparent;font-size:20px;color:#9ca3af;cursor:pointer;">×</button>
       </div>
-      <p style="font-size:12.5px;color:#475569;line-height:1.65;margin-bottom:12px;">
-        因免费工具暂未购买昂贵商业代码签名证书，部分浏览器或系统可能弹出常规提示，均属正常现象（所有凭证仅存本机，不上传）：
+      <p style="font-size:12.5px;color:var(--muted);line-height:1.65;margin-bottom:12px;">
+        免费工具暂未购买商业签名证书，若遇浏览器或系统提示按以下一步放行即可（所有凭证仅存本机）：
       </p>
-      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;font-size:12.5px;line-height:1.7;color:#1e293b;margin-bottom:14px;">
-        <div><strong>1. Chrome / Edge 若提示拦截：</strong>点击下载栏右侧「保留」或「仍然下载」即可。</div>
-        <div><strong>2. Windows 蓝框（SmartScreen）：</strong>点击「更多信息」→「仍要运行」即可完成安装。</div>
-        <div><strong>3. macOS 15+ 安全提示：</strong>打开「系统设置 → 隐私与安全性」下滑点「仍要打开」。</div>
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-size:12.5px;line-height:1.75;margin-bottom:16px;">
+        <div><strong>1. Chrome / Edge 拦截：</strong>点下载栏右侧「保留」或「仍要下载」。</div>
+        <div><strong>2. Windows 蓝框提示：</strong>点「更多信息」→「仍要运行」。</div>
+        <div><strong>3. macOS 安全提示：</strong>系统设置 → 隐私与安全性 →「仍要打开」。</div>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <a href="#contact" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="padding:8px 14px;border-radius:10px;border:1px solid #cbd5e1;font-size:12.5px;font-weight:700;color:#334155;">扫码联系顾问协助</a>
-        <button type="button" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="padding:8px 16px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;">知道了</button>
+        <a href="#contact" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="padding:8px 14px;border-radius:999px;border:1px solid var(--border);font-size:12.5px;font-weight:600;">扫码找顾问</a>
+        <button type="button" onclick="document.getElementById('dl-guide-overlay').style.display='none'" style="padding:8px 18px;border:none;border-radius:999px;background:var(--ink);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;">知道了</button>
       </div>
     </div>
   </div>
@@ -698,19 +1293,119 @@
       };
 
       const DEFAULT_SKILLS = [
-        { category: "老板王炸", badge: "强烈推荐", name: "3D 交互式经营驾驶舱大屏", summary: "丢进销售表或财务流水，2 分钟生成双击浏览器即开的 3D 交互式 BI 经营大屏，支持动态筛选、亏损标红与一键打印汇报。", prompt_example: "用 boss-3d-dashboard 技能，把这份月度销售表做成可交互的 3D 经营驾驶舱 HTML 大屏，标出亏损项" },
-        { category: "老板王炸", badge: "省 SaaS 费", name: "专属本地 HTML 业务工作台", summary: "口述业务规则，2 分钟造出纯本地运行的进销存、客户跟进 CRM 或排班绩效工作台，支持本地存数据与一键导出 Excel。", prompt_example: "用 boss-local-workspace 技能，按我的生意规则做一个带库存预警和 Excel 导出的本地进销存 HTML 工作台" },
-        { category: "老板王炸", badge: "谈单神器", name: "专属智能报价单生成器", summary: "勾选产品自动算阶梯折扣、税点与老板私密毛利（打印自动隐藏底价），一键导出带公司抬头的排版级 A4 PDF 报价单。", prompt_example: "用 boss-smart-quote 技能，按我的产品价目表做一个带老板毛利透视、可一键导出 A4 PDF 的智能报价工作台" },
-        { category: "老板王炸", badge: "见客镇场", name: "大厂级交互式 HTML 商业提案", summary: "把普通 Word 方案变成带平滑动效、ROI 交互测算滑块与大屏投屏演讲模式的网页版高端画册，手机电脑通看。", prompt_example: "用 boss-html-proposal 技能，把这份合作简介做成带交互测算器的大厂级 HTML 网页商业提案画册" },
-        { category: "老板王炸", badge: "专干重活", name: "本地文件批量处理与汇总引擎", summary: "自动遍历本地文件夹，批量汇总几十份发票/Excel 生成总表与异常报告，或批量重命名、图片加水印，绝不覆盖原文件。", prompt_example: "用 boss-batch-toolkit 技能，帮我汇总这个文件夹里所有月度账单 Excel 并生成异常核查 HTML 报告" },
-        { category: "效率办公", badge: "零函数算表", name: "Excel 账单数据一键透视洞察", summary: "拖入销售表、投流账单或经营流水，不会写函数也能自动算毛利、ROI 与亏损 SKU。", prompt_example: "用 data-excel-analyst 技能，分析这份月度销售表，找出高利润爆品和亏损 SKU" },
-        { category: "电商卖货", badge: "电商必装", name: "电商棚拍主图与带货编导", summary: "随手拍产品图一键生成 4 套商业棚拍主图方案、原生出图与 3 条 30 秒带货口播脚本。", prompt_example: "用 ecommerce-product-studio 技能，帮我为这款产品生成 4 张棚拍主图并写 3 条口播稿" },
-        { category: "效率办公", badge: "职场通用", name: "会议纪要与周报方案提炼助手", summary: "把杂乱的语音转写、聊天记录、PDF 或表格资料，一键整理成结论先行纪要与周报。", prompt_example: "用 daily-office-copilot 技能，把这份零散会议记录整理成标准纪要和待办表" },
-        { category: "自媒体运营", badge: "起号利器", name: "自媒体爆款拆解与一鱼多吃", summary: "拖入爆款数据或对标文案，一键输出爆款规律、小红书图文、抖音分镜脚本与封面词。", prompt_example: "用 viral-content-repurposer 技能，拆解这份对标文案并生成小红书和抖音成品稿" }
+        { category: "老板王炸", badge: "强烈推荐", name: "3D 交互式经营驾驶舱大屏", summary: "丢进销售表或财务流水，2 分钟生成双击浏览器即开的 3D 交互式经营大屏，支持动态筛选与亏损标红。", prompt_example: "用 boss-3d-dashboard 技能，把这份月度销售表做成可交互的 3D 经营驾驶舱 HTML 大屏，标出亏损项" },
+        { category: "老板王炸", badge: "省 SaaS 费", name: "专属本地 HTML 业务工作台", summary: "口述业务规则，2 分钟造出纯本地运行的进销存、客户 CRM 或排班绩效工作台，支持导出 Excel。", prompt_example: "用 boss-local-workspace 技能，按我的生意规则做一个带库存预警和 Excel 导出的本地进销存工作台" },
+        { category: "老板王炸", badge: "谈单神器", name: "专属智能报价单生成器", summary: "勾选产品自动算阶梯折扣、税点与私密毛利（打印自动隐藏底价），一键导出公司抬头 A4 PDF 报价单。", prompt_example: "用 boss-smart-quote 技能，按我的产品价目表做一个带毛利透视、可导出 A4 PDF 的智能报价工作台" },
+        { category: "老板王炸", badge: "见客镇场", name: "大厂级交互式商业提案画册", summary: "把普通 Word 方案变成带平滑动效、ROI 测算滑块与投屏模式的网页画册，手机电脑通看。", prompt_example: "用 boss-html-proposal 技能，把这份合作简介做成带交互测算器的大厂级 HTML 商业提案画册" },
+        { category: "老板王炸", badge: "专干重活", name: "本地文件批量汇总处理引擎", summary: "自动遍历文件夹，批量汇总几十份发票/Excel 生成总表与异常报告，绝不覆盖原文件。", prompt_example: "用 boss-batch-toolkit 技能，汇总这个文件夹里所有月度账单 Excel 并生成异常核查报告" },
+        { category: "效率办公", badge: "零函数算表", name: "Excel 账单数据一键透视洞察", summary: "拖入销售表或投流账单，不会写函数也能自动算毛利、ROI 与亏损 SKU。", prompt_example: "用 data-excel-analyst 技能，分析这份月度销售表，找出高利润爆品和亏损 SKU" },
+        { category: "电商卖货", badge: "电商必装", name: "电商棚拍主图与带货编导", summary: "随手拍产品图一键生成 4 套商业棚拍主图方案与 3 条 30 秒带货口播脚本。", prompt_example: "用 ecommerce-product-studio 技能，帮我为这款产品生成 4 张棚拍主图并写 3 条口播稿" },
+        { category: "效率办公", badge: "职场通用", name: "会议纪要与周报方案提炼助手", summary: "把杂乱语音转写、聊天记录、PDF 或表格一键整理成结论先行纪要与行动清单。", prompt_example: "用 daily-office-copilot 技能，把这份零散会议记录整理成标准纪要和待办表" },
+        { category: "自媒体运营", badge: "起号利器", name: "自媒体爆款拆解与一鱼多吃", summary: "拖入爆款数据或对标文案，一键输出小红书图文、抖音分镜脚本与封面词。", prompt_example: "用 viral-content-repurposer 技能，拆解这份对标文案并生成小红书和抖音成品稿" }
       ];
 
+      // 1. Navbar scroll glass effect
+      const navbar = document.getElementById("navbar");
+      const onScroll = () => navbar.classList.toggle("scrolled", window.scrollY > 18);
+      window.addEventListener("scroll", onScroll, { passive: true });
+      onScroll();
+
+      // 2. Typing pill animation
+      const phrases = [
+        "国内免代理直装官方 Codex · 实测 15.7 MB/s",
+        "官方会员 · 诺维算力 · 第三方站点一键秒切",
+        "免登录直看实时美元余额 · 完整解锁模型下拉",
+        "内置 9 款王炸严选 + 25 万 SkillHub 中文技能"
+      ];
+      const typingEl = document.getElementById("typing-text");
+      let pIdx = 0, cIdx = phrases[0].length, deleting = true;
+      setInterval(() => {
+        const cur = phrases[pIdx];
+        if (deleting) {
+          cIdx--;
+          if (cIdx <= 0) { deleting = false; pIdx = (pIdx + 1) % phrases.length; }
+        } else {
+          cIdx++;
+          if (cIdx >= cur.length + 14) { deleting = true; cIdx = cur.length; }
+        }
+        typingEl.textContent = phrases[pIdx].slice(0, Math.min(cIdx, phrases[pIdx].length));
+      }, 95);
+
+      // 3. TrueFocus corner-bracket headline animation
+      const focusRow = document.getElementById("focus-row");
+      const focusFrame = document.getElementById("focus-frame");
+      const focusWords = Array.from(document.querySelectorAll(".focus-word"));
+      let activeFocus = 0;
+
+      function moveFocus(idx) {
+        activeFocus = idx % focusWords.length;
+        focusWords.forEach((w, i) => {
+          w.classList.toggle("active", i === activeFocus);
+          w.classList.toggle("blurred", i !== activeFocus);
+        });
+        const target = focusWords[activeFocus];
+        const rowRect = focusRow.getBoundingClientRect();
+        const tRect = target.getBoundingClientRect();
+        focusFrame.style.left = (tRect.left - rowRect.left) + "px";
+        focusFrame.style.top = (tRect.top - rowRect.top) + "px";
+        focusFrame.style.width = tRect.width + "px";
+        focusFrame.style.height = tRect.height + "px";
+      }
+      focusWords.forEach((w, i) => w.addEventListener("mouseenter", () => moveFocus(i)));
+      window.addEventListener("resize", () => moveFocus(activeFocus));
+      requestAnimationFrame(() => moveFocus(0));
+      setInterval(() => moveFocus(activeFocus + 1), 2800);
+
+      // 4. Interactive 3D Stacked Cockpit Deck
+      const deckLabels = {
+        nuviora: "nuviora-hub://accounts/nuviora",
+        official: "nuviora-hub://accounts/official-pool",
+        custom: "nuviora-hub://accounts/relay-sites"
+      };
+      document.getElementById("deck-tabs").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-deck]");
+        if (!btn) return;
+        const key = btn.dataset.deck;
+        document.querySelectorAll("#deck-tabs .mode-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".deck-panel").forEach((p) => p.classList.toggle("active", p.id === "deck-" + key));
+        document.getElementById("deck-chrome-label").textContent = deckLabels[key] || "";
+      });
+
+      // 5. Dark Focal Interactive Skills Switcher
+      let currentPrompt = "";
+      function renderSkillsSwitcher(list) {
+        const tabsEl = document.getElementById("skill-tabs");
+        tabsEl.textContent = "";
+        const items = list.slice(0, 9);
+        function selectSkill(idx) {
+          const s = items[idx];
+          if (!s) return;
+          tabsEl.querySelectorAll(".skill-tab-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
+          document.getElementById("sk-badge").textContent = s.badge || "诺维严选";
+          document.getElementById("sk-cat").textContent = s.category || "实战技能";
+          document.getElementById("sk-name").textContent = s.name;
+          document.getElementById("sk-summary").textContent = s.summary;
+          currentPrompt = s.prompt_example || "";
+          document.getElementById("sk-prompt").textContent = currentPrompt;
+        }
+        items.forEach((s, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "skill-tab-btn" + (idx === 0 ? " active" : "");
+          const title = document.createElement("span");
+          title.textContent = s.name;
+          const cat = document.createElement("span");
+          cat.className = "skill-tab-cat";
+          cat.textContent = s.badge || s.category;
+          btn.append(title, cat);
+          btn.addEventListener("click", () => selectSkill(idx));
+          tabsEl.appendChild(btn);
+        });
+        selectSkill(0);
+      }
+
+      // 6. Downloads & Smart HTTPS/HTTP Mirror Selection
       let manifest = DEFAULT_MANIFEST;
-      // Avoid Mixed Content blocking when accessed on HTTPS GitHub Pages; use self-hosted CN direct by default on HTTP server
       let mirrorIdx = window.location.protocol === "https:" ? 1 : 0;
       const ua = navigator.userAgent || "";
       const isMac = /Macintosh|Mac OS X/i.test(ua);
@@ -718,8 +1413,8 @@
 
       function detectAppleSilicon() {
         try {
-          const canvas = document.createElement("canvas");
-          const gl = canvas.getContext("webgl");
+          const c = document.createElement("canvas");
+          const gl = c.getContext("webgl");
           if (gl) {
             const dbg = gl.getExtension("WEBGL_debug_renderer_info");
             if (dbg) {
@@ -735,7 +1430,7 @@
 
       const primaryBtn = document.getElementById("primary-dl-btn");
       const primaryText = document.getElementById("primary-dl-text");
-      const versionPill = document.getElementById("version-pill");
+      const navDlBtn = document.getElementById("nav-dl-btn");
       const linkWin = document.getElementById("link-win");
       const linkMacArm = document.getElementById("link-mac-arm");
       const linkMacX64 = document.getElementById("link-mac-x64");
@@ -757,25 +1452,16 @@
       function wrapAssetUrl(asset) {
         if (!asset) return manifest.release_page;
         const m = getActiveMirror();
-        if (m.base_url && asset.name) {
-          return m.base_url + asset.name;
-        }
-        if (m.prefix && asset.url) {
-          return m.prefix + asset.url;
-        }
+        if (m.base_url && asset.name) return m.base_url + asset.name;
+        if (m.prefix && asset.url) return m.prefix + asset.url;
         return asset.url || manifest.release_page;
       }
 
       function renderDownloads() {
         const ver = "v" + String(manifest.version || "1.6.0").replace(/^v/, "");
-        versionPill.textContent = `${ver} 正式版 · Win & Mac 免费下载 · 仅 2 MB`;
-        const shortMirror = getActiveMirror()
-          .label.replace(/（推荐）/, "")
-          .replace(/线路\s*/, " ")
-          .replace(/官方原链/, "原链")
-          .replace(/\s+/g, " ")
-          .trim();
-        mirrorBtn.textContent = `${shortMirror} ▾`;
+        document.getElementById("nav-ver").textContent = ver;
+        document.getElementById("version-meta").textContent = `${ver} · Win & Mac · 约 2.6 MB`;
+        mirrorBtn.textContent = `${getActiveMirror().label} ▾`;
 
         const winUrl = wrapAssetUrl(manifest.assets && manifest.assets.win);
         const armUrl = wrapAssetUrl(manifest.assets && manifest.assets.mac_arm);
@@ -785,16 +1471,15 @@
         linkMacArm.href = armUrl;
         linkMacX64.href = x64Url;
 
-        if (isMac) {
-          primaryBtn.href = isArmMac ? armUrl : x64Url;
-          primaryText.textContent = isArmMac ? "免费下载 Mac (Apple 芯片) 版" : "免费下载 Mac (Intel) 版";
-        } else {
-          primaryBtn.href = winUrl;
-          primaryText.textContent = "免费下载 Windows 版";
-        }
+        const mainHref = isMac ? (isArmMac ? armUrl : x64Url) : winUrl;
+        primaryBtn.href = mainHref;
+        navDlBtn.href = mainHref;
+        primaryText.textContent = isMac
+          ? (isArmMac ? "免费下载 Mac (M 芯片) 版" : "免费下载 Mac (Intel) 版")
+          : "免费下载 Windows 版";
       }
 
-      [primaryBtn, linkWin, linkMacArm, linkMacX64].forEach((el) => {
+      [primaryBtn, navDlBtn, linkWin, linkMacArm, linkMacX64].forEach((el) => {
         el.addEventListener("click", (e) => {
           if (isWeChatOrQQ) {
             e.preventDefault();
@@ -813,45 +1498,13 @@
         showToast("已切换下载线路：" + getActiveMirror().label);
       });
 
-      document.querySelectorAll(".seg-tabs button[data-preview]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll(".seg-tabs button").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          const target = btn.dataset.preview;
-          document.getElementById("preview-dash").style.display = target === "dash" ? "grid" : "none";
-          document.getElementById("preview-skills").style.display = target === "skills" ? "grid" : "none";
-        });
-      });
-
-      function renderSkills(list) {
-        const grid = document.getElementById("skills-grid");
-        grid.textContent = "";
-        list.forEach((s) => {
-          const card = document.createElement("div");
-          card.className = "card";
-          const top = document.createElement("div");
-          const pill = document.createElement("span");
-          pill.className = "skill-pill";
-          pill.textContent = `${s.category} · ${s.badge}`;
-          const h3 = document.createElement("h3");
-          h3.textContent = s.name;
-          const p = document.createElement("p");
-          p.textContent = s.summary;
-          top.append(pill, h3, p);
-          const pr = document.createElement("div");
-          pr.className = "skill-prompt";
-          pr.textContent = "示例：" + s.prompt_example;
-          card.append(top, pr);
-          grid.appendChild(card);
-        });
-      }
-
+      // 7. Copy & Advisor Remarks
       const osTag = isMac ? "Mac" : "Win";
       const REMARKS = {
         activate: `【开通密钥-${osTag}】已装Nuviora Hub，咨询开通算力额度`,
-        team: `【老板/团队包】咨询999/1999套餐与员工子密钥分账`,
-        install: `【离线包/远程-${osTag}】领国内离线包或预约付费远程安装`,
-        custom: `【企业定制】咨询企业AI工作流与专属系统定制`
+        team: `【团队包】咨询大额算力套餐与多密钥分账`,
+        install: `【离线包协助-${osTag}】领国内离线包或协助配置`,
+        custom: `【代理定制】咨询分站合作与企业工作流定制`
       };
       let currentRemark = REMARKS.activate;
       const remarkEl = document.getElementById("remark-preview");
@@ -860,8 +1513,7 @@
       document.getElementById("scene-tabs").addEventListener("click", (e) => {
         const btn = e.target.closest("button[data-scene]");
         if (!btn) return;
-        document.querySelectorAll("#scene-tabs button").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
+        document.querySelectorAll("#scene-tabs .scene-pill").forEach((b) => b.classList.toggle("active", b === btn));
         currentRemark = REMARKS[btn.dataset.scene] || REMARKS.activate;
         remarkEl.textContent = currentRemark;
       });
@@ -874,12 +1526,13 @@
         }
       }
 
-      document.getElementById("copy-wx-btn").addEventListener("click", () => copyStr("SK10209", "已复制专属客服微信号：SK10209"));
-      document.getElementById("copy-qq-btn").addEventListener("click", () => copyStr("2693763435", "已复制专属客服 QQ 号：2693763435"));
-      document.getElementById("copy-remark-btn").addEventListener("click", () => copyStr(currentRemark, "已复制验证备注，添加好友时直接粘贴即可！"));
+      document.getElementById("copy-wx-btn").addEventListener("click", () => copyStr("SK10209", "已复制微信号：SK10209"));
+      document.getElementById("copy-qq-btn").addEventListener("click", () => copyStr("2693763435", "已复制 QQ 号：2693763435"));
+      document.getElementById("copy-remark-btn").addEventListener("click", () => copyStr(currentRemark, "已复制加好友备注！"));
+      document.getElementById("sk-copy-btn").addEventListener("click", () => copyStr(currentPrompt, "已复制实战指令，打开 Codex 粘贴即可！"));
 
       renderDownloads();
-      renderSkills(DEFAULT_SKILLS);
+      renderSkillsSwitcher(DEFAULT_SKILLS);
 
       fetch("./release-manifest.json?t=" + Math.floor(Date.now() / 60000))
         .then((r) => (r.ok ? r.json() : null))
@@ -895,7 +1548,7 @@
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (data && Array.isArray(data.skills) && data.skills.length) {
-            renderSkills(data.skills);
+            renderSkillsSwitcher(data.skills);
           }
         })
         .catch(() => {});
