@@ -26,7 +26,7 @@ import {
   Settings2,
   ShieldCheck,
   Sparkles,
-  Trash2,
+  Star,
   Upload,
   UserCheck,
   X,
@@ -37,6 +37,7 @@ import type {
   CodexDetectResult,
   InstallProgressEvent,
   LocalInstallerCandidate,
+  ProfileUsageCacheEntry,
   SkillItemView,
   SupportScenario,
   SystemInfo,
@@ -148,6 +149,9 @@ interface WorkspaceTabProps {
   profiles: AccountProfile[];
   installedSkills: SkillItemView[];
   portalUrl: string;
+  autoRestartOnSwitch: boolean;
+  onToggleAutoRestart: (next: boolean) => void;
+  usageCache: Record<string, ProfileUsageCacheEntry>;
   onRefreshDetect: () => Promise<void>;
   onRefreshUsage: (base?: string, key?: string) => Promise<void>;
   onRefreshVault: () => Promise<void>;
@@ -179,6 +183,7 @@ interface WorkspaceTabProps {
     autoRestart: boolean;
   }) => Promise<void>;
   onDeleteProfile: (id: string) => Promise<void>;
+  onGoAccounts: (bay?: AccountKind) => void;
   onGoSkills: () => void;
   onOpenSupport: (scenario: SupportScenario) => void;
   onNotify: (msg: string, tone?: "success" | "error" | "info") => void;
@@ -206,6 +211,9 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   profiles,
   installedSkills,
   portalUrl,
+  autoRestartOnSwitch,
+  onToggleAutoRestart,
+  usageCache,
   onRefreshDetect,
   onRefreshUsage,
   onRefreshSkills,
@@ -215,7 +223,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   onSwitchProfile,
   onCaptureOfficial,
   onSaveRelayAccount,
-  onDeleteProfile,
+  onGoAccounts,
   onGoSkills,
   onOpenSupport,
   onNotify,
@@ -257,7 +265,6 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   const [launching, setLaunching] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
-  const [autoRestartOnSwitch, setAutoRestartOnSwitch] = useState(true);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalInitialKind, setAddModalInitialKind] =
     useState<AccountKind>("nuviora");
@@ -283,6 +290,9 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   useEffect(() => {
     setModel(activeModel);
   }, [activeModel]);
+  useEffect(() => {
+    setEnableFeatures(initialEnableFeatures);
+  }, [initialEnableFeatures]);
   useEffect(() => {
     setExpandEditor(!isReady);
   }, [isReady]);
@@ -737,8 +747,8 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     setAddModalOpen(true);
   };
 
-  // Reusable Config Form Block
-  const renderConfigEditor = () => (
+  // Reusable Config Form Block (pass includeKeyForm=false inside Ready cockpit drawer to avoid duplicate editor)
+  const renderConfigEditor = (includeKeyForm = true) => (
     <div className="space-y-4">
       {/* Step 1: Codex Desktop Install Status */}
       <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft overflow-hidden">
@@ -944,8 +954,9 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         )}
       </div>
 
-      {/* Step 2: Key & Config + Clear Dual Actions */}
-      <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4 space-y-3.5">
+      {/* Step 2: Key & Config + Clear Dual Actions (Beginner Onboarding Only) */}
+      {includeKeyForm ? (
+        <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">
@@ -1143,156 +1154,194 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
           </div>
         </div>
       </div>
+      ) : (
+        <div className="rounded-xl bg-white border border-slate-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-slate-600">
+            需要给账号改名、管理多把密钥或切换第三方中转站？
+          </div>
+          <button
+            type="button"
+            onClick={() => onGoAccounts(activeMode)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+          >
+            打开「账号与中转」管理舱
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 
-  // Upgraded Cockpit-style 3-Way Account & Relay Switcher
-  const renderAccountSwitcher = () => (
-    <section className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4">
-      <div className="flex items-center justify-between gap-2 mb-2.5">
-        <div className="flex items-center gap-2">
-          <Layers className="w-4 h-4 text-blue-600" />
-          <h3 className="text-sm font-bold text-slate-900">三栖通行证切换台</h3>
-          <span className="px-1.5 py-0.2 rounded-md bg-slate-100 text-[10.5px] font-bold text-slate-500">
-            {profiles.length}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => openAddModal("nuviora")}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          添加账号 / 中转
-        </button>
-      </div>
+  // Decluttered Quick-Switch Card (No scrollbars! Strictly max 4 items: active + up to 3 pinned/recent)
+  const renderAccountSwitcher = () => {
+    const activeItem = profiles.find((p) => p.id === activeProfileId) || null;
+    const rest = profiles.filter((p) => p.id !== activeProfileId);
+    const orderedRest = [
+      ...rest.filter((p) => p.pinned),
+      ...rest.filter((p) => !p.pinned),
+    ];
+    const quickList = activeItem
+      ? [activeItem, ...orderedRest.slice(0, 3)]
+      : orderedRest.slice(0, 4);
 
-      {/* Subtle Switch Behavior Bar */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500">
-        <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={autoRestartOnSwitch}
-            onChange={(e) => setAutoRestartOnSwitch(e.target.checked)}
-            className="rounded border-slate-300 text-blue-600"
-          />
-          <span>切换后自动重启 Codex 立即生效</span>
-        </label>
-        {!hasOfficialInVault && (
+    return (
+      <section className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-blue-600" />
+            <h3 className="text-sm font-bold text-slate-900">常用通道快捷切换</h3>
+            <span className="px-1.5 py-0.2 rounded-md bg-slate-100 text-[10.5px] font-bold text-slate-500">
+              {profiles.length}
+            </span>
+          </div>
           <button
             type="button"
-            onClick={() => openAddModal("official")}
-            className="text-emerald-700 font-semibold hover:underline"
+            onClick={() => openAddModal("nuviora")}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition-colors"
           >
-            + 收录官方会员号
+            <Plus className="w-3.5 h-3.5" />
+            添加
           </button>
-        )}
-      </div>
+        </div>
 
-      {profiles.length === 0 ? (
-        <div className="py-6 text-center space-y-2.5">
-          <p className="text-xs text-slate-400">
-            可同时收纳官方 ChatGPT 会员号、诺维算力与第三方中转站，随时一键互切
-          </p>
-          <div className="flex justify-center gap-2">
+        {/* Subtle Switch Behavior Bar */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500">
+          <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={autoRestartOnSwitch}
+              onChange={(e) => onToggleAutoRestart(e.target.checked)}
+              className="rounded border-slate-300 text-blue-600"
+            />
+            <span>切换后自动重启 Codex 立即生效</span>
+          </label>
+          {!hasOfficialInVault && (
             <button
               type="button"
               onClick={() => openAddModal("official")}
-              className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100"
+              className="text-emerald-700 font-semibold hover:underline"
             >
-              收录官方会员
+              + 收录官方号
             </button>
-            <button
-              type="button"
-              onClick={() => openAddModal("custom")}
-              className="px-3 py-1.5 rounded-lg bg-violet-50 text-violet-700 text-xs font-semibold hover:bg-violet-100"
-            >
-              接第三方中转
-            </button>
-          </div>
+          )}
         </div>
-      ) : (
-        <div className="space-y-2 max-h-[260px] overflow-y-auto pr-0.5">
-          {profiles.map((p) => {
-            const isAct = p.id === activeProfileId;
-            const isSw = switchingId === p.id;
-            const isOfficial = p.kind === "official";
-            const isCustom = p.kind === "custom";
 
-            const cardStyle = isAct
-              ? isOfficial
-                ? "bg-emerald-50/75 border-emerald-300"
-                : isCustom
-                ? "bg-violet-50/75 border-violet-300"
-                : "bg-blue-50/75 border-blue-300"
-              : "bg-slate-50/70 border-slate-200/75 hover:bg-white hover:border-slate-300";
-
-            const badgeClass = isOfficial
-              ? "bg-emerald-100 text-emerald-800"
-              : isCustom
-              ? "bg-violet-100 text-violet-800"
-              : "bg-blue-100 text-blue-800";
-
-            const badgeText = isOfficial
-              ? p.official?.plan_label
-                ? `官方 · ${p.official.plan_label}`
-                : "官方会员"
-              : isCustom
-              ? "第三方中转"
-              : "诺维算力";
-
-            const subLine = isOfficial
-              ? p.official?.email_masked || "ChatGPT OAuth 快照"
-              : p.relay
-              ? `${maskKey(p.relay.api_key)} · ${getHostLabel(p.relay.base_url)}`
-              : "";
-
-            return (
-              <div
-                key={p.id}
-                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors ${cardStyle}`}
+        {quickList.length === 0 ? (
+          <div className="py-6 text-center space-y-2.5">
+            <p className="text-xs text-slate-400">
+              可同时收纳多个官方会员号、诺维密钥与第三方中转站，随时一键互切
+            </p>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => openAddModal("official")}
+                className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100"
               >
-                <div className="min-w-0 flex items-center gap-2.5">
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      isOfficial
-                        ? "bg-emerald-100 text-emerald-700"
-                        : isCustom
-                        ? "bg-violet-100 text-violet-700"
-                        : "bg-blue-100 text-blue-700"
-                    }`}
-                  >
-                    {isOfficial ? (
-                      <UserCheck className="w-4 h-4" />
-                    ) : isCustom ? (
-                      <Server className="w-4 h-4" />
-                    ) : (
-                      <Sparkles className="w-4 h-4" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-slate-900 truncate max-w-[140px]">
-                        {p.label}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0 ${badgeClass}`}
-                      >
-                        {badgeText}
-                      </span>
-                      {isAct && (
-                        <span className="px-1.5 py-0.2 rounded bg-slate-900 text-white text-[10px] font-semibold shrink-0">
-                          使用中
-                        </span>
+                收录官方会员
+              </button>
+              <button
+                type="button"
+                onClick={() => openAddModal("custom")}
+                className="px-3 py-1.5 rounded-lg bg-violet-50 text-violet-700 text-xs font-semibold hover:bg-violet-100"
+              >
+                接第三方中转
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {quickList.map((p) => {
+              const isAct = p.id === activeProfileId;
+              const isSw = switchingId === p.id;
+              const isOfficial = p.kind === "official";
+              const isCustom = p.kind === "custom";
+              const cachedRem = usageCache[p.id]?.result?.usage?.remaining;
+
+              const cardStyle = isAct
+                ? isOfficial
+                  ? "bg-emerald-50/75 border-emerald-300"
+                  : isCustom
+                  ? "bg-violet-50/75 border-violet-300"
+                  : "bg-blue-50/75 border-blue-300"
+                : "bg-slate-50/70 border-slate-200/75 hover:bg-white hover:border-slate-300";
+
+              const badgeClass = isOfficial
+                ? "bg-emerald-100 text-emerald-800"
+                : isCustom
+                ? "bg-violet-100 text-violet-800"
+                : "bg-blue-100 text-blue-800";
+
+              const badgeText = isOfficial
+                ? p.official?.plan_label
+                  ? `官方 · ${p.official.plan_label}`
+                  : "官方会员"
+                : isCustom
+                ? p.relay?.provider_name || "第三方中转"
+                : "诺维算力";
+
+              const subLine = isOfficial
+                ? p.official?.email_masked || "ChatGPT OAuth 快照"
+                : p.kind === "nuviora" && typeof cachedRem === "number"
+                ? `可用 $${cachedRem.toFixed(2)} USD · ${maskKey(
+                    p.relay?.api_key || ""
+                  )}`
+                : p.relay
+                ? `${maskKey(p.relay.api_key)} · ${getHostLabel(
+                    p.relay.base_url
+                  )}`
+                : "";
+
+              return (
+                <div
+                  key={p.id}
+                  className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors ${cardStyle}`}
+                >
+                  <div className="min-w-0 flex items-center gap-2.5">
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        isOfficial
+                          ? "bg-emerald-100 text-emerald-700"
+                          : isCustom
+                          ? "bg-violet-100 text-violet-700"
+                          : "bg-blue-100 text-blue-700"
+                      }`}
+                    >
+                      {isOfficial ? (
+                        <UserCheck className="w-4 h-4" />
+                      ) : isCustom ? (
+                        <Server className="w-4 h-4" />
+                      ) : (
+                        <Sparkles className="w-4 h-4" />
                       )}
                     </div>
-                    <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                      {subLine}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-slate-900 truncate max-w-[135px]">
+                          {p.label}
+                        </span>
+                        {p.pinned && (
+                          <Star
+                            className="w-3 h-3 text-amber-500 shrink-0"
+                            fill="currentColor"
+                          />
+                        )}
+                        <span
+                          className={`px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0 max-w-[96px] truncate ${badgeClass}`}
+                        >
+                          {badgeText}
+                        </span>
+                        {isAct && (
+                          <span className="px-1.5 py-0.2 rounded bg-slate-900 text-white text-[10px] font-semibold shrink-0">
+                            使用中
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                        {subLine}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-1 shrink-0">
                   {!isAct && (
                     <button
                       type="button"
@@ -1305,7 +1354,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                         }
                       }}
                       disabled={isSw}
-                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-600 text-[11px] font-bold text-slate-700 shadow-xs transition-colors"
+                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-600 text-[11px] font-bold text-slate-700 shadow-xs transition-colors shrink-0"
                     >
                       {isSw ? (
                         <RefreshCw className="w-3 h-3 animate-spin" />
@@ -1314,24 +1363,23 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                       )}
                     </button>
                   )}
-                  {!isAct && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteProfile(p.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      title="从切换台移除"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
+              );
+            })}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onGoAccounts(activeMode)}
+          className="mt-3 w-full py-2 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200/80 hover:border-blue-200 text-xs font-bold text-slate-700 hover:text-blue-700 transition-colors inline-flex items-center justify-center gap-1.5"
+        >
+          <span>管理全部账号与中转（{profiles.length} 个通道 · 改名 / 分组 / 批量查额）</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </section>
+    );
+  };
 
   // Reusable Installed Skills Quick Panel
   const renderQuickSkills = () => (
@@ -1583,11 +1631,11 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
               portalUrl={portalUrl}
               onRefresh={() => onRefreshUsage(activeBaseUrl, activeKey)}
               onCaptureOfficial={() => onCaptureOfficial()}
-              onGoSetup={() => setExpandEditor(true)}
+              onGoSetup={() => onGoAccounts(activeMode)}
               onOpenSupport={onOpenSupport}
             />
 
-            {/* Compact Collapsible Config Editor */}
+            {/* Compact Collapsible Codex Client Maintenance Drawer (No duplicate key editor!) */}
             <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft overflow-hidden">
               <button
                 type="button"
@@ -1598,9 +1646,10 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                   <Settings2 className="w-4 h-4 text-slate-500 shrink-0" />
                   <div className="min-w-0">
                     <span className="text-xs font-bold text-slate-900">
-                      编辑当前中转密钥 / 接口或更新 Codex
+                      Codex 客户端环境维护与更新
                     </span>
                     <span className="ml-2 text-[11px] font-mono text-slate-400">
+                      {codexState?.version ? `v${codexState.version}` : "已就绪"} ·{" "}
                       {activeProfile?.label || providerName}
                     </span>
                   </div>
@@ -1612,8 +1661,8 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                 )}
               </button>
               {expandEditor && (
-                <div className="p-4 pt-1 border-t border-slate-100 bg-slate-50/40">
-                  {renderConfigEditor()}
+                <div className="p-4 pt-2 border-t border-slate-100 bg-slate-50/40">
+                  {renderConfigEditor(false)}
                 </div>
               )}
             </div>

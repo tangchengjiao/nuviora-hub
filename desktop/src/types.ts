@@ -58,6 +58,8 @@ export interface AccountProfile {
   kind: AccountKind;
   label: string;
   updated_at: string;
+  pinned?: boolean;
+  target_clients?: string[];
   official?: OfficialMeta | null;
   relay?: RelayMeta | null;
 }
@@ -135,6 +137,36 @@ export interface SwitchAccountResult {
   config: ExistingConfig;
   catalog_models_count: number;
   message: string;
+}
+
+export interface UpdateProfileResult {
+  profile: AccountProfile;
+  vault: AccountVaultView;
+  config: ExistingConfig;
+  resynced_disk: boolean;
+}
+
+export interface UpdateRelaySiteResult {
+  updated_count: number;
+  resynced_disk: boolean;
+  vault: AccountVaultView;
+  config: ExistingConfig;
+}
+
+export interface PrepareOfficialLoginResult {
+  ok: boolean;
+  backed_up_profile: AccountProfile | null;
+  launched: boolean;
+  vault: AccountVaultView;
+  config: ExistingConfig;
+  message: string;
+}
+
+export interface ProfileUsageCacheEntry {
+  loading: boolean;
+  result: VerifyResult | null;
+  error: string | null;
+  checkedAt: string | null;
 }
 
 export interface KeyProfile {

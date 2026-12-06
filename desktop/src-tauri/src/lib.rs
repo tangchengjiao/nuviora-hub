@@ -184,6 +184,32 @@ struct SwitchAccountResult {
     message: String,
 }
 
+#[derive(Serialize)]
+struct UpdateProfileResult {
+    profile: AccountProfile,
+    vault: AccountVaultView,
+    config: ExistingConfig,
+    resynced_disk: bool,
+}
+
+#[derive(Serialize)]
+struct UpdateRelaySiteResult {
+    updated_count: usize,
+    resynced_disk: bool,
+    vault: AccountVaultView,
+    config: ExistingConfig,
+}
+
+#[derive(Serialize)]
+struct PrepareOfficialLoginResult {
+    ok: bool,
+    backed_up_profile: Option<AccountProfile>,
+    launched: bool,
+    vault: AccountVaultView,
+    config: ExistingConfig,
+    message: String,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 struct KeyProfile {
     id: String,
@@ -2048,7 +2074,7 @@ fn launch_codex_sync() -> bool {
     }
 }
 
-fn restart_codex_sync() -> bool {
+fn stop_codex_sync() {
     if is_codex_running_sync() {
         #[cfg(target_os = "windows")]
         {
@@ -2067,16 +2093,44 @@ fn restart_codex_sync() -> bool {
 
         #[cfg(target_os = "macos")]
         {
-            let _ = silent_command("osascript")
-                .args(["-e", r#"tell application "Codex" to quit"#])
-                .status();
-            let _ = silent_command("osascript")
-                .args(["-e", r#"tell application "ChatGPT" to quit"#])
-                .status();
-            std::thread::sleep(Duration::from_millis(750));
+            for proc_name in ["Codex", "ChatGPT"] {
+                let running = silent_command("pgrep")
+                    .args(["-x", proc_name])
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false);
+                if running {
+                    let _ = silent_command("pkill")
+                        .args(["-TERM", "-x", proc_name])
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status();
+                }
+            }
+            for _ in 0..10 {
+                std::thread::sleep(Duration::from_millis(250));
+                if !is_codex_running_sync() {
+                    break;
+                }
+            }
+            if is_codex_running_sync() {
+                for proc_name in ["Codex", "ChatGPT"] {
+                    let _ = silent_command("pkill")
+                        .args(["-KILL", "-x", proc_name])
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status();
+                }
+                std::thread::sleep(Duration::from_millis(300));
+            }
         }
     }
+}
 
+fn restart_codex_sync() -> bool {
+    stop_codex_sync();
     launch_codex_sync()
 }
 
@@ -2223,8 +2277,148 @@ fn capture_current_official_account(label: Option<String>) -> Result<AccountVaul
             "未检测到当前已登录的官方 ChatGPT 账号（~/.codex/auth.json）。请先在 Codex 内登录一次官方账号，再点「收录当前官方账号」。".to_string(),
         );
     }
+    v.active_profile_id = captured;
     vault::save_vault(&codex_dir, &v)?;
     Ok(vault::build_vault_view(&codex_dir, &v))
+}
+
+#[tauri::command]
+fn update_account_profile(
+    id: String,
+    label: Option<String>,
+    pinned: Option<bool>,
+    preferred_model: Option<String>,
+    provider_name: Option<String>,
+    base_url: Option<String>,
+    api_key: Option<String>,
+    model: Option<String>,
+    cached_models: Option<Vec<String>>,
+    enable_features: Option<bool>,
+) -> Result<UpdateProfileResult, String> {
+    let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let codex_dir = codex_home_dir()?;
+    let mut v = vault::load_or_migrate_vault(&codex_dir);
+    let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
+
+    let (profile, resynced_disk) = vault::update_account_profile_in_vault(
+        &codex_dir,
+        &mut v,
+        &id,
+        vault::UpdateProfilePatch {
+            label,
+            pinned,
+            preferred_model,
+            provider_name,
+            base_url,
+            api_key,
+            model,
+            cached_models,
+            enable_features,
+        },
+    )?;
+
+    let vault_view = vault::build_vault_view(&codex_dir, &v);
+    let config = build_existing_config(&codex_dir, &v);
+    Ok(UpdateProfileResult {
+        profile,
+        vault: vault_view,
+        config,
+        resynced_disk,
+    })
+}
+
+#[tauri::command]
+fn update_relay_site(
+    old_base_url: String,
+    new_provider_name: Option<String>,
+    new_base_url: Option<String>,
+    enable_features: Option<bool>,
+) -> Result<UpdateRelaySiteResult, String> {
+    let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let codex_dir = codex_home_dir()?;
+    let mut v = vault::load_or_migrate_vault(&codex_dir);
+    let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
+
+    let (updated_count, resynced_disk) = vault::update_relay_site_in_vault(
+        &codex_dir,
+        &mut v,
+        &old_base_url,
+        new_provider_name,
+        new_base_url,
+        enable_features,
+    )?;
+
+    let vault_view = vault::build_vault_view(&codex_dir, &v);
+    let config = build_existing_config(&codex_dir, &v);
+    Ok(UpdateRelaySiteResult {
+        updated_count,
+        resynced_disk,
+        vault: vault_view,
+        config,
+    })
+}
+
+#[tauri::command]
+async fn prepare_next_official_login(
+    should_launch: Option<bool>,
+) -> Result<PrepareOfficialLoginResult, String> {
+    let codex_dir = codex_home_dir()?;
+
+    // Phase 1 (locked): Pre-backup & verify current official auth.json if present
+    {
+        let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut v = vault::load_or_migrate_vault(&codex_dir);
+        let _ = vault::backup_and_verify_active_official_snapshot(&codex_dir, &mut v)?;
+    }
+
+    // Phase 2 (unlocked): Stop Codex cleanly to release any auth.json file handles
+    tokio::task::spawn_blocking(stop_codex_sync)
+        .await
+        .map_err(|e| format!("停止 Codex 进程异常: {}", e))?;
+
+    // Phase 3 (locked): Re-verify final token snapshot, write clean Official config.toml, remove active auth.json
+    let (backed_up, vault_view, config) = {
+        let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut v = vault::load_or_migrate_vault(&codex_dir);
+        let backed = vault::clear_active_official_for_next_login(&codex_dir, &mut v)?;
+        let vault_view = vault::build_vault_view(&codex_dir, &v);
+        let config = build_existing_config(&codex_dir, &v);
+        (backed, vault_view, config)
+    };
+
+    // Phase 4 (unlocked): Launch Codex directly into ChatGPT official sign-in screen
+    let launched = if should_launch.unwrap_or(true) {
+        tokio::task::spawn_blocking(launch_codex_sync)
+            .await
+            .unwrap_or(false)
+    } else {
+        false
+    };
+
+    let backup_hint = match &backed_up {
+        Some(p) => format!("已安全备份原官方号「{}」；", p.label),
+        None => String::new(),
+    };
+    let message = if launched {
+        format!(
+            "{}已为你打开 Codex 登录页，请登录下一个官方账号，完成后回到这里点「确认收录新官方号」！",
+            backup_hint
+        )
+    } else {
+        format!(
+            "{}已切回纯净官方登录态，请打开 Codex 登录下一个官方账号，完成后回来点「确认收录新官方号」！",
+            backup_hint
+        )
+    };
+
+    Ok(PrepareOfficialLoginResult {
+        ok: true,
+        backed_up_profile: backed_up,
+        launched,
+        vault: vault_view,
+        config,
+        message,
+    })
 }
 
 #[tauri::command]
@@ -3193,6 +3387,9 @@ pub fn run() {
             restart_codex_app,
             list_account_profiles,
             capture_current_official_account,
+            update_account_profile,
+            update_relay_site,
+            prepare_next_official_login,
             save_relay_account,
             switch_account_profile,
             delete_account_profile,
