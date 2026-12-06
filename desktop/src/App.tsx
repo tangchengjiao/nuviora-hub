@@ -693,7 +693,7 @@ export const App: React.FC = () => {
   return (
     <div className="h-screen flex flex-col bg-slate-50 text-slate-900 select-none overflow-hidden">
       {/* Sleek Modern Horizontal SaaS Top Navbar */}
-      <header className="shrink-0 h-14 px-6 bg-white/95 backdrop-blur border-b border-slate-200/85 flex items-center justify-between gap-4">
+      <header className="shrink-0 h-14 px-4 sm:px-6 bg-white/95 backdrop-blur border-b border-slate-200/85 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Brand + Active Route Pill */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2.5">
@@ -823,9 +823,9 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Fluid Full-Width Main Content (Keep Workspace & Accounts mounted via CSS hidden to preserve wizard & download progress!) */}
+      {/* Fluid Adaptive Full-Height Main Content (Keep Workspace & Accounts mounted via CSS hidden to preserve wizard & download progress!) */}
       <main className="flex-1 overflow-y-auto">
-        <div className="w-full max-w-[1400px] mx-auto px-6 py-4">
+        <div className="w-full min-h-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex flex-col">
           {/* Gentle One-Time Wayfinding Tip after Completing Onboarding Wizard */}
           {showWayfindingTip && activeTab === "workspace" && (
             <div className="mb-3 rounded-xl bg-blue-50 border border-blue-200/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-950">
@@ -867,7 +867,11 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          <div className={activeTab === "workspace" ? "" : "hidden"}>
+          <div
+            className={
+              activeTab === "workspace" ? "flex-1 flex flex-col" : "hidden"
+            }
+          >
             <WorkspaceTab
               sysInfo={sysInfo}
               codexState={codexState}

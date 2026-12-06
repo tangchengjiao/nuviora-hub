@@ -80,36 +80,70 @@ const DEFAULT_MODELS = [
 
 const AHA_SCENARIOS = [
   {
+    id: "boss-3d-dashboard",
+    tag: "老板王炸",
+    title: "3D 经营驾驶舱大屏",
+    desc: "丢进销售表或财务流水，2 分钟生成双击即开的 3D 交互 BI 经营大屏",
+    filePath: "catalog/skills/boss-3d-dashboard/SKILL.md",
+    prompt:
+      "用 boss-3d-dashboard 技能，把这份月度销售表做成可交互的 3D 经营驾驶舱 HTML 大屏，标出亏损项",
+  },
+  {
+    id: "boss-local-workspace",
+    tag: "省 SaaS 费",
+    title: "本地 HTML 业务工作台",
+    desc: "口述业务规则，2 分钟造出纯本地进销存 / CRM 工作台并导出 Excel",
+    filePath: "catalog/skills/boss-local-workspace/SKILL.md",
+    prompt:
+      "用 boss-local-workspace 技能，按我的生意规则做一个带库存预警和 Excel 导出的本地进销存 HTML 工作台",
+  },
+  {
+    id: "boss-smart-quote",
+    tag: "谈单神器",
+    title: "智能报价单生成器",
+    desc: "自动算阶梯折扣与老板私密毛利，打印隐藏底价，一键导出 A4 PDF",
+    filePath: "catalog/skills/boss-smart-quote/SKILL.md",
+    prompt:
+      "用 boss-smart-quote 技能，按我的产品价目表做一个带老板毛利透视、可一键导出 A4 PDF 的智能报价工作台",
+  },
+  {
     id: "ecommerce-product-studio",
     tag: "电商卖货",
-    title: "电商棚拍主图",
+    title: "电商棚拍主图与编导",
+    desc: "随手拍产品图一键生成 4 套商业棚拍主图方案 + 3 条带货口播脚本",
     filePath: "catalog/skills/ecommerce-product-studio/SKILL.md",
     prompt:
-      "用 ecommerce-product-studio 技能，帮我为我的产品规划 4 套高转化商业棚拍主图方案，并写 3 条 30 秒带货口播脚本",
+      "用 ecommerce-product-studio 技能，帮我为这款产品生成 4 张棚拍场景主图并写 3 条带货口播稿",
+  },
+];
+
+const QUICK_STARTER_SKILLS = [
+  {
+    id: "data-excel-analyst",
+    tag: "零函数算表",
+    title: "Excel 账单数据一键透视",
+    desc: "拖入账单自动算毛利、ROI 并标红亏损 SKU",
+    filePath: "catalog/skills/data-excel-analyst/SKILL.md",
+    prompt:
+      "用 data-excel-analyst 技能，分析这份月度销售表，找出高利润爆品和亏损 SKU 并给出调整建议",
+  },
+  {
+    id: "daily-office-copilot",
+    tag: "职场通用",
+    title: "会议纪要与周报提炼助手",
+    desc: "零散语音与聊天记录一键整理为结论纪要与待办",
+    filePath: "catalog/skills/daily-office-copilot/SKILL.md",
+    prompt:
+      "用 daily-office-copilot 技能，帮我把这份零散会议记录整理成标准会议纪要和负责人待办表",
   },
   {
     id: "viral-content-repurposer",
     tag: "自媒体起号",
-    title: "爆款文案拆解",
+    title: "自媒体爆款拆解与一鱼多吃",
+    desc: "对标文案一键生成小红书图文与抖音分镜脚本",
     filePath: "catalog/skills/viral-content-repurposer/SKILL.md",
     prompt:
-      "用 viral-content-repurposer 技能，帮我把一个热门行业选题一鱼多吃，生成小红书爆款图文 + 抖音分镜脚本 + 封面标题",
-  },
-  {
-    id: "data-excel-analyst",
-    tag: "效率办公",
-    title: "Excel 小白算表",
-    filePath: "catalog/skills/data-excel-analyst/SKILL.md",
-    prompt:
-      "用 data-excel-analyst 技能，我马上发你一份销售/账单表，帮我自动算毛利、ROI 并挑出最赚钱和亏损的异常项",
-  },
-  {
-    id: "ppt-deck-architect",
-    tag: "商业汇报",
-    title: "周报 / PPT 大纲",
-    filePath: "catalog/skills/ppt-deck-architect/SKILL.md",
-    prompt:
-      "用 ppt-deck-architect 技能，帮我把接下来的汇报主题拆成 12 页逻辑清晰的 PPT 逐页大纲、配图建议和演讲口播词",
+      "用 viral-content-repurposer 技能，结合我的业务拆解这份对标文案并生成小红书和抖音成品稿",
   },
 ];
 
@@ -272,13 +306,6 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     useState<AccountKind>("nuviora");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [ahaBusyId, setAhaBusyId] = useState<string | null>(null);
-  const [ahaDismissed, setAhaDismissed] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem("nuviora_aha_dismissed_v1") === "1";
-    } catch {
-      return false;
-    }
-  });
 
   const debounceRef = useRef<number | null>(null);
   const verifySeqRef = useRef<number>(0);
@@ -682,19 +709,13 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     }
   };
 
-  const handleDismissAha = () => {
-    setAhaDismissed(true);
-    try {
-      window.localStorage.setItem("nuviora_aha_dismissed_v1", "1");
-    } catch {
-      // ignore
-    }
-  };
-
   // 30-second Aha-Moment loop: install skill + copy battle-tested prompt + launch Codex in 1 click!
-  const handleRunAhaScenario = async (
-    sc: (typeof AHA_SCENARIOS)[number]
-  ) => {
+  const handleRunAhaScenario = async (sc: {
+    id: string;
+    title: string;
+    filePath: string;
+    prompt: string;
+  }) => {
     setAhaBusyId(sc.id);
     try {
       const alreadyInstalled = installedSkills.some((s) => s.id === sc.id);
@@ -917,7 +938,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                 </div>
 
                 {localCandidates.length > 0 && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 flex-1 pb-3">
                     {localCandidates.map((c) => (
                       <div
                         key={c.path}
@@ -1184,7 +1205,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       : orderedRest.slice(0, 3);
 
     return (
-      <section className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4">
+      <section className="h-full flex flex-col rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4">
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-blue-600" />
@@ -1240,7 +1261,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
             </div>
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 flex-1 pb-3">
             {quickList.map((p) => {
               const isAct = p.id === activeProfileId;
               const isSw = switchingId === p.id;
@@ -1344,7 +1365,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         <button
           type="button"
           onClick={() => onGoAccounts(activeMode)}
-          className="mt-2.5 w-full py-2 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200/80 hover:border-blue-200 text-xs font-bold text-slate-700 hover:text-blue-700 transition-colors inline-flex items-center justify-center gap-1.5"
+          className="mt-auto w-full py-2 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200/80 hover:border-blue-200 text-xs font-bold text-slate-700 hover:text-blue-700 transition-colors inline-flex items-center justify-center gap-1.5"
         >
           <span>管理全部账号与中转（{profiles.length} 个通道 · 改名 / 分组 / 批量查额）</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -1353,17 +1374,24 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
     );
   };
 
-  // Reusable Installed Skills Quick Panel
+  // Adaptive Installed Skills / Starter Recommendations Card (Always rich & equal-height!)
   const renderQuickSkills = () => (
-    <section className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4">
+    <section className="h-full flex flex-col rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4">
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">已装技能快捷触发</h3>
+          <h3 className="text-sm font-bold text-slate-900">
+            {installedSkills.length > 0 ? "已装技能快捷触发" : "高频实战技能推荐"}
+          </h3>
+          {installedSkills.length > 0 && (
+            <span className="px-1.5 py-0.2 rounded-md bg-indigo-50 text-[10.5px] font-bold text-indigo-600">
+              {installedSkills.length}
+            </span>
+          )}
         </div>
         <button
           onClick={onGoSkills}
-          className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-0.5"
+          className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-0.5 shrink-0"
         >
           技能库 (9 严选 + 25 万+)
           <ArrowRight className="w-3.5 h-3.5" />
@@ -1371,48 +1399,134 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       </div>
 
       {installedSkills.length === 0 ? (
-        <div className="py-5 text-center text-xs text-slate-400">
-          <p>去技能库一键装入电商出图、爆款拆解、Excel 算表等 9 款严选技能！</p>
+        <div className="flex-1 flex flex-col justify-between gap-2">
+          <div className="space-y-2">
+            {QUICK_STARTER_SKILLS.map((sc) => (
+              <div
+                key={sc.id}
+                className="p-2.5 rounded-xl bg-slate-50/80 hover:bg-indigo-50/40 border border-slate-200/75 hover:border-indigo-200 flex items-center justify-between gap-2.5 transition-colors"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-slate-900 truncate">
+                      {sc.title}
+                    </span>
+                    <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold shrink-0">
+                      {sc.tag}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                    {sc.desc}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={ahaBusyId !== null}
+                  onClick={() => handleRunAhaScenario(sc)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 text-[11px] font-bold text-slate-700 shrink-0 transition-colors"
+                >
+                  {ahaBusyId === sc.id ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Rocket className="w-3 h-3 text-indigo-600" />
+                  )}
+                  装入并用
+                </button>
+              </div>
+            ))}
+          </div>
+
           <button
+            type="button"
             onClick={onGoSkills}
-            className="mt-2 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-600 font-semibold hover:bg-indigo-100"
+            className="mt-auto w-full py-2 rounded-xl bg-indigo-50/80 hover:bg-indigo-100/80 border border-indigo-200/70 text-xs font-bold text-indigo-700 transition-colors inline-flex items-center justify-center gap-1.5"
           >
-            打开精选技能库 →
+            <span>打开精选技能库（浏览全部 9 严选 + 25 万+ 广场）</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       ) : (
-        <div className="space-y-2">
-          {installedSkills.slice(0, 4).map((s) => (
-            <div
-              key={s.id}
-              className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/70 flex items-center justify-between gap-2"
-            >
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-900 truncate">
-                  {s.name}
-                </div>
-                <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                  {s.prompt_example}
-                </div>
-              </div>
-              <button
-                onClick={() => handleCopyPrompt(s)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-600 text-[11px] font-semibold text-slate-600 shrink-0"
+        <div className="flex-1 flex flex-col justify-between gap-2.5">
+          <div className="space-y-2 flex-1">
+            {installedSkills.slice(0, 4).map((s) => (
+              <div
+                key={s.id}
+                className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/70 flex items-center justify-between gap-2"
               >
-                {copiedId === s.id ? (
-                  <>
-                    <Check className="w-3 h-3 text-emerald-600" />
-                    已复制
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3 h-3" />
-                    复制指令
-                  </>
-                )}
-              </button>
-            </div>
-          ))}
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 truncate">
+                    {s.name}
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                    {s.prompt_example}
+                  </div>
+                </div>
+                <button
+                  onClick={() => handleCopyPrompt(s)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-600 text-[11px] font-semibold text-slate-600 shrink-0"
+                >
+                  {copiedId === s.id ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" />
+                      已复制
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      复制指令
+                    </>
+                  )}
+                </button>
+              </div>
+            ))}
+            {installedSkills.length < 4 &&
+              QUICK_STARTER_SKILLS.filter(
+                (sc) => !installedSkills.some((s) => s.id === sc.id)
+              )
+                .slice(0, 4 - installedSkills.length)
+                .map((sc) => (
+                  <div
+                    key={sc.id}
+                    className="p-2.5 rounded-xl bg-white hover:bg-indigo-50/40 border border-dashed border-slate-200 hover:border-indigo-300 flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-slate-700 truncate">
+                          {sc.title}
+                        </span>
+                        <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold shrink-0">
+                          推荐装入
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                        {sc.desc}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={ahaBusyId !== null}
+                      onClick={() => handleRunAhaScenario(sc)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 text-[11px] font-semibold text-slate-600 shrink-0 transition-colors"
+                    >
+                      {ahaBusyId === sc.id ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Rocket className="w-3 h-3 text-indigo-600" />
+                      )}
+                      装入并用
+                    </button>
+                  </div>
+                ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onGoSkills}
+            className="mt-auto w-full py-2 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200/80 hover:border-indigo-200 text-xs font-bold text-slate-700 hover:text-indigo-700 transition-colors inline-flex items-center justify-center gap-1.5"
+          >
+            <span>管理已装技能与 25 万+ SkillHub 广场</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </section>
@@ -1433,7 +1547,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       (usage.remaining !== null && usage.remaining <= 0.2));
 
   return (
-    <div className="space-y-4 pb-3">
+    <div className="flex-1 flex flex-col gap-4 pb-1">
       {/* Gentle Low-Balance Care Strip (Only when truly running low/exhausted!) */}
       {isReady && isLowBalance && (
         <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
@@ -1546,111 +1660,136 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         </div>
       )}
 
-      {/* 30-Second First Aha-Moment Quick-Start Strip (Dismissible!) */}
-      {isReady && !ahaDismissed && (
-        <div className="rounded-2xl bg-gradient-to-r from-indigo-50/90 via-blue-50/80 to-sky-50/80 border border-blue-200/75 px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-slate-900">
-                不知道第一句问什么？选 1 个你的场景，30 秒在 Codex 看惊艳效果
-              </div>
-              <div className="text-[11px] text-slate-500">
-                点击自动装好对应严选技能 + 复制王炸指令 + 打开 Codex，按{" "}
-                {isWin ? "Ctrl+V" : "Cmd+V"} 回车即出成品
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-            {AHA_SCENARIOS.map((sc) => (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => handleRunAhaScenario(sc)}
-                disabled={ahaBusyId !== null}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-600 hover:text-white border border-blue-200/80 text-[11.5px] font-bold text-slate-800 shadow-xs transition-all"
-              >
-                {ahaBusyId === sc.id ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Rocket className="w-3 h-3 text-blue-600" />
-                )}
-                {sc.title}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={handleDismissAha}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white/70"
-              title="不再显示新手实战引导"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Main Content: Progressive Single-Track for New Users vs Full 7:5 Cockpit for Ready Users */}
+      {/* Main Content: Balanced Equal-Height 2-Row Adaptive Bento Cockpit for Ready Users */}
       {isReady ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Returning User Left (7 cols): Hero Mode-Aware Quota/Official Card + Collapsible Config */}
-          <div className="lg:col-span-7 space-y-4">
-            <QuotaDashboardCard
-              activeMode={activeMode}
-              providerName={providerName}
-              officialEmailMasked={officialEmailMasked}
-              officialPlanLabel={officialPlanLabel}
-              catalogReady={catalogReady}
-              apiKey={displayedKey}
-              models={displayedModels}
-              usage={displayedUsage}
-              loading={verifying || localVerifying}
-              error={displayedError}
-              portalUrl={portalUrl}
-              onRefresh={() => onRefreshUsage(activeBaseUrl, activeKey)}
-              onCaptureOfficial={() => onCaptureOfficial()}
-              onGoSetup={() => onGoAccounts(activeMode)}
-              onOpenSupport={onOpenSupport}
-            />
+        <div className="flex-1 flex flex-col gap-4">
+          {/* Row 1: Hero Account/Quota Card (7 cols) + Quick Switcher (5 cols), pixel-aligned equal height */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <div className="lg:col-span-7 flex flex-col">
+              <QuotaDashboardCard
+                activeMode={activeMode}
+                providerName={providerName}
+                officialEmailMasked={officialEmailMasked}
+                officialPlanLabel={officialPlanLabel}
+                catalogReady={catalogReady}
+                apiKey={displayedKey}
+                models={displayedModels}
+                usage={displayedUsage}
+                loading={verifying || localVerifying}
+                error={displayedError}
+                portalUrl={portalUrl}
+                onRefresh={() => onRefreshUsage(activeBaseUrl, activeKey)}
+                onCaptureOfficial={() => onCaptureOfficial()}
+                onGoSetup={() => onGoAccounts(activeMode)}
+                onOpenSupport={onOpenSupport}
+              />
+            </div>
 
-            {/* Calm, Balanced Quick Action Strip (Replaces bulky grey maintenance bar!) */}
-            <div className="rounded-2xl bg-white border border-slate-200/80 shadow-soft px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-slate-500">
-                当前通道：<strong className="text-slate-800">{activeProfile?.label || providerName}</strong>
-              </span>
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => onGoAccounts(activeMode)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200/80 text-slate-700 hover:text-blue-700 font-semibold transition-colors"
-                >
-                  管理账号与中转
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMaintenanceModalOpen(true)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-slate-700 font-semibold transition-colors"
-                >
-                  检查 Codex 更新
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenWizard}
-                  className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-slate-600 font-semibold transition-colors"
-                >
-                  重看新手引导
-                </button>
-              </div>
+            <div className="lg:col-span-5 flex flex-col">
+              {renderAccountSwitcher()}
             </div>
           </div>
 
-          {/* Returning User Right (5 cols): 3-Way Account Switcher + Quick Skills */}
-          <div className="lg:col-span-5 space-y-4">
-            {renderAccountSwitcher()}
-            {renderQuickSkills()}
+          {/* Row 2: 30-Second Flagship Scenario Launchpad (7 cols) + Quick Skills (5 cols), stretches cleanly on tall screens */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch flex-1">
+            <section className="lg:col-span-7 h-full flex flex-col rounded-2xl bg-white border border-slate-200/90 shadow-soft p-4">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 shrink-0">
+                    30 秒开箱实战 · 老板王炸场景
+                  </h3>
+                  <span className="hidden xl:inline-block text-[11px] text-slate-400 truncate">
+                    点即装技能 + 复制指令（{isWin ? "Ctrl+V" : "Cmd+V"} 出成品）
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 sm:auto-rows-fr gap-2.5">
+                {AHA_SCENARIOS.map((sc) => {
+                  const isInstalled = installedSkills.some(
+                    (s) => s.id === sc.id
+                  );
+                  return (
+                    <div
+                      key={sc.id}
+                      className="p-3 rounded-xl bg-slate-50/80 hover:bg-blue-50/45 border border-slate-200/80 hover:border-blue-200 flex flex-col justify-between gap-2 transition-all"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {sc.title}
+                          </span>
+                          <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold shrink-0">
+                            {sc.tag}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-500 leading-relaxed line-clamp-2">
+                          {sc.desc}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[10.5px] text-slate-400">
+                          {isInstalled ? "✓ 已就绪" : "免费内置严选"}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={ahaBusyId !== null}
+                          onClick={() => handleRunAhaScenario(sc)}
+                          className="group inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-blue-600 hover:text-white border border-slate-200 hover:border-blue-600 disabled:opacity-50 text-[11px] font-bold text-slate-700 transition-colors"
+                        >
+                          {ahaBusyId === sc.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Rocket className="w-3 h-3 text-blue-600 group-hover:text-white" />
+                          )}
+                          {isInstalled ? "复制指令并用" : "一键装入试用"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Integrated Calm Utility Footer Strip inside Bento Card (Zero floating orphan bar!) */}
+              <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500">
+                  当前通道：
+                  <strong className="text-slate-800">
+                    {activeProfile?.label || providerName}
+                  </strong>
+                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => onGoAccounts(activeMode)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200/80 text-slate-700 hover:text-blue-700 font-semibold transition-colors"
+                  >
+                    管理账号与中转
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMaintenanceModalOpen(true)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-slate-700 font-semibold transition-colors"
+                  >
+                    检查 Codex 更新
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenWizard}
+                    className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-slate-600 font-semibold transition-colors"
+                  >
+                    重看新手引导
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <div className="lg:col-span-5 flex flex-col">
+              {renderQuickSkills()}
+            </div>
           </div>
         </div>
       ) : (

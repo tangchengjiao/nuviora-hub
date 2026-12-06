@@ -78,7 +78,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
   // Mode 1: Official ChatGPT Membership Mode
   if (activeMode === "official") {
     return (
-      <section className="rounded-2xl bg-white border border-emerald-200/90 shadow-soft overflow-hidden">
+      <section className="h-full flex flex-col rounded-2xl bg-white border border-emerald-200/90 shadow-soft overflow-hidden">
         <div className="px-5 py-3 border-b border-emerald-100 flex items-center justify-between gap-2 bg-emerald-50/60">
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-200 text-[11px] font-bold text-emerald-800">
@@ -112,7 +112,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 flex-1 flex flex-col justify-between gap-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -185,7 +185,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
   // Empty state: relay mode but no key configured yet
   if (!apiKey.trim()) {
     return (
-      <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft p-5 flex items-center justify-between gap-4">
+      <div className="h-full rounded-2xl bg-white border border-slate-200/90 shadow-soft p-5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
             <KeyRound className="w-5 h-5" />
@@ -250,7 +250,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
   })();
 
   return (
-    <section className="rounded-2xl bg-white border border-slate-200/90 shadow-soft overflow-hidden">
+    <section className="h-full flex flex-col rounded-2xl bg-white border border-slate-200/90 shadow-soft overflow-hidden">
       {/* Top Bar */}
       <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/60">
         <div className="flex items-center gap-2 flex-wrap">
@@ -319,7 +319,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
       </div>
 
       {/* Main Balance Visual Body */}
-      <div className="p-5">
+      <div className="p-5 flex-1 flex flex-col">
         {isInvalid ? (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
             <div>
@@ -562,7 +562,7 @@ export const QuotaDashboardCard: React.FC<QuotaDashboardCardProps> = ({
             )}
 
             {/* Subtle optional web portal link ONLY for users who have web account */}
-            <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
               <span>本地密钥直连实时查额，无需登录网页账号</span>
               <button
                 onClick={() => openExternalUrl(portalUrl)}
