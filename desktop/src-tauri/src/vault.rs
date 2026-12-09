@@ -499,14 +499,19 @@ fn embedded_base_model_template(slug: &str, priority: i64) -> Value {
         "supported_in_api": true,
         "priority": priority,
         "additional_speed_tiers": [],
+        "service_tiers": [],
         "available_access_programs": {
-            "cyber": ["standard"]
+            "cyber": ["standard"],
+            "daybreak_availability": "unavailable_for_model"
         },
         "availability_nux": null,
         "upgrade": null,
         "model_messages": {
             "instructions_template": "You are Codex, an AI coding and productivity collaborator. Work clearly and thoroughly with the user until their goal is complete."
         },
+        "include_skills_usage_instructions": false,
+        "include_plugin_usage_instructions": false,
+        "include_apps_usage_instructions": false,
         "default_reasoning_summary": "none",
         "support_verbosity": true,
         "default_verbosity": "low",
@@ -518,11 +523,89 @@ fn embedded_base_model_template(slug: &str, priority: i64) -> Value {
         },
         "supports_image_detail_original": true,
         "context_window": 272000,
+        "max_context_window": 272000,
         "effective_context_window_percent": 95,
+        "experimental_supported_tools": [],
         "input_modalities": ["text", "image"],
         "supports_search_tool": true,
-        "supports_reasoning_effort_updates": true
+        "supports_experimental_context": false,
+        "use_responses_lite": false,
+        "supports_reasoning_effort_updates": true,
+        "node_repl_auto_review_required": false,
+        "node_repl_disabled": false,
+        "supports_parallel_tool_calls": true
     })
+}
+
+/// Ensures every model entry satisfies strict Codex Desktop (`0.174+`) serde requirements,
+/// even if cloned from an older `models_cache.json` or loaded from a legacy `nuviora_model_catalog.json`.
+fn ensure_model_entry_schema(obj: &mut serde_json::Map<String, Value>) -> bool {
+    let mut changed = false;
+    if !obj
+        .get("experimental_supported_tools")
+        .map(|v| v.is_array())
+        .unwrap_or(false)
+    {
+        obj.insert("experimental_supported_tools".to_string(), json!([]));
+        changed = true;
+    }
+    if !obj
+        .get("additional_speed_tiers")
+        .map(|v| v.is_array())
+        .unwrap_or(false)
+    {
+        obj.insert("additional_speed_tiers".to_string(), json!([]));
+        changed = true;
+    }
+    if !obj
+        .get("service_tiers")
+        .map(|v| v.is_array())
+        .unwrap_or(false)
+    {
+        obj.insert("service_tiers".to_string(), json!([]));
+        changed = true;
+    }
+    if !obj
+        .get("input_modalities")
+        .map(|v| v.is_array())
+        .unwrap_or(false)
+    {
+        obj.insert("input_modalities".to_string(), json!(["text", "image"]));
+        changed = true;
+    }
+    changed
+}
+
+/// Auto-heals an existing `~/.codex/nuviora_model_catalog.json` created by older versions
+/// (e.g. v1.6.0/v1.6.1 Tier-3 fallback missing `experimental_supported_tools`) on app startup.
+pub fn repair_existing_model_catalog_if_needed(codex_dir: &Path) -> bool {
+    let catalog_path = codex_dir.join(CATALOG_FILENAME);
+    let Ok(bytes) = fs::read(&catalog_path) else {
+        return false;
+    };
+    let Ok(mut payload) = serde_json::from_slice::<Value>(&bytes) else {
+        return false;
+    };
+    let Some(models) = payload.get_mut("models").and_then(|m| m.as_array_mut()) else {
+        return false;
+    };
+
+    let mut mutated = false;
+    for entry in models.iter_mut() {
+        if let Some(obj) = entry.as_object_mut() {
+            if ensure_model_entry_schema(obj) {
+                mutated = true;
+            }
+        }
+    }
+
+    if mutated {
+        if let Ok(out_bytes) = serde_json::to_vec_pretty(&payload) {
+            let _ = write_atomic(&catalog_path, &out_bytes);
+            return true;
+        }
+    }
+    false
 }
 
 fn pick_family_template<'a>(slug: &str, cached: &'a [Value]) -> Option<&'a Value> {
@@ -648,7 +731,7 @@ pub fn synthesize_model_catalog_in_dir(
             embedded_base_model_template(slug, priority)
         };
 
-        // Force required Codex Desktop dropdown visibility fields on EVERY entry
+        // Force required Codex Desktop dropdown visibility & strict serde schema fields on EVERY entry
         if let Some(obj) = entry.as_object_mut() {
             obj.insert("slug".to_string(), json!(slug));
             obj.insert("visibility".to_string(), json!("list"));
@@ -658,8 +741,12 @@ pub fn synthesize_model_catalog_in_dir(
             obj.insert("availability_nux".to_string(), Value::Null);
             obj.insert(
                 "available_access_programs".to_string(),
-                json!({ "cyber": ["standard"] }),
+                json!({
+                    "cyber": ["standard"],
+                    "daybreak_availability": "unavailable_for_model"
+                }),
             );
+            ensure_model_entry_schema(obj);
             if obj.get("display_name").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
                 obj.insert("display_name".to_string(), json!(pretty_display_name(slug)));
             }
@@ -2206,6 +2293,7 @@ mod tests {
             sol62["model_messages"]["instructions_template"],
             "OFFICIAL_TEMPLATE"
         );
+        assert!(sol62["experimental_supported_tools"].is_array());
         // models_cache.json untouched!
         assert!(dir.join("models_cache.json").exists());
 
@@ -2218,11 +2306,27 @@ mod tests {
         let parsed2: Value = serde_json::from_slice(&fs::read(&cat_path2).unwrap()).unwrap();
         assert_eq!(parsed2["models"][0]["slug"], "my-relay-model");
         assert_eq!(parsed2["models"][0]["visibility"], "list");
+        assert!(parsed2["models"][0]["experimental_supported_tools"].is_array());
         assert!(parsed2["models"][0]["supported_reasoning_levels"]
             .as_array()
             .unwrap()
             .len()
             >= 4);
+
+        // Auto-heal test: legacy catalog missing experimental_supported_tools gets repaired cleanly
+        let legacy = json!({
+            "models": [
+                {
+                    "slug": "gpt-6.1-sol",
+                    "display_name": "GPT-6.1-Sol"
+                }
+            ]
+        });
+        fs::write(&cat_path2, serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+        assert!(repair_existing_model_catalog_if_needed(&dir));
+        assert!(!repair_existing_model_catalog_if_needed(&dir));
+        let healed: Value = serde_json::from_slice(&fs::read(&cat_path2).unwrap()).unwrap();
+        assert!(healed["models"][0]["experimental_supported_tools"].is_array());
 
         let _ = fs::remove_dir_all(&dir);
     }

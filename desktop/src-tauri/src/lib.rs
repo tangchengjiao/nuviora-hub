@@ -1975,6 +1975,7 @@ fn read_existing_config() -> Result<ExistingConfig, String> {
     let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let codex_dir = codex_home_dir()?;
     let mut v = vault::load_or_migrate_vault(&codex_dir);
+    vault::repair_existing_model_catalog_if_needed(&codex_dir);
     let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
     vault::ensure_current_config_enrolled(&codex_dir, &mut v);
     let _ = vault::save_vault(&codex_dir, &v);
@@ -2260,6 +2261,7 @@ fn list_account_profiles() -> Result<AccountVaultView, String> {
     let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let codex_dir = codex_home_dir()?;
     let mut v = vault::load_or_migrate_vault(&codex_dir);
+    vault::repair_existing_model_catalog_if_needed(&codex_dir);
     let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
     vault::ensure_current_config_enrolled(&codex_dir, &mut v);
     let _ = vault::save_vault(&codex_dir, &v);
@@ -2302,6 +2304,7 @@ fn update_account_profile(
     let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let codex_dir = codex_home_dir()?;
     let mut v = vault::load_or_migrate_vault(&codex_dir);
+    vault::repair_existing_model_catalog_if_needed(&codex_dir);
     let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
 
     let (profile, resynced_disk) = vault::update_account_profile_in_vault(
@@ -2341,6 +2344,7 @@ fn update_relay_site(
     let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let codex_dir = codex_home_dir()?;
     let mut v = vault::load_or_migrate_vault(&codex_dir);
+    vault::repair_existing_model_catalog_if_needed(&codex_dir);
     let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
 
     let (updated_count, resynced_disk) = vault::update_relay_site_in_vault(
@@ -2440,6 +2444,7 @@ fn save_relay_account(
     let _guard = VAULT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let codex_dir = codex_home_dir()?;
     let mut v = vault::load_or_migrate_vault(&codex_dir);
+    vault::repair_existing_model_catalog_if_needed(&codex_dir);
     let _ = vault::sync_active_official_snapshot_if_present(&codex_dir, &mut v, None);
 
     let parsed_kind = match kind.to_lowercase().as_str() {
