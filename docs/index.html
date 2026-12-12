@@ -1787,6 +1787,88 @@
       gap: 8px;
     }
 
+    .mac-cmd-box {
+      margin-top: 14px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 13px;
+    }
+
+    .mac-cmd-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+      font-size: 12px;
+    }
+
+    .mac-cmd-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .mac-cmd-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 9999px;
+      background: var(--accent-soft);
+      color: var(--accent-deep);
+    }
+
+    .mac-cmd-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-dark);
+      border-radius: 10px;
+      padding: 8px 8px 8px 12px;
+    }
+
+    .mac-cmd-code {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .mac-cmd-code::-webkit-scrollbar { display: none; }
+
+    .mac-copy-btn {
+      flex-shrink: 0;
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 500;
+      transition: background-color 140ms ease;
+    }
+
+    .mac-copy-btn:hover { background: var(--accent); }
+
+    .faq-cmd-inline {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .faq-cmd-hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
     .footer-links-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; padding-top: 6px; }
     .footer-col-title { font-size: 12px; font-weight: 600; color: var(--muted-2); margin-bottom: 14px; }
     .footer-col-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
@@ -1865,7 +1947,7 @@
       justify-content: flex-end;
     }
 
-    .wx-card { background: #ffffff; border: 1px solid var(--border); border-radius: 20px; padding: 24px; max-width: 420px; width: 100%; box-shadow: var(--shadow-lg); }
+    .wx-card { background: #ffffff; border: 1px solid var(--border); border-radius: 20px; padding: 24px; max-width: 480px; width: 100%; box-shadow: var(--shadow-lg); }
     .wx-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
     .wx-card-title { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; color: var(--ink); }
     .wx-close-btn { font-size: 20px; line-height: 1; color: var(--muted-2); padding: 2px 6px; border-radius: 8px; }
@@ -2746,11 +2828,31 @@
           <div class="faq-list">
             <div class="faq-item" id="faq-safe" aria-expanded="true">
               <button class="faq-trigger" type="button">
-                <span>首次打开遇 Windows 蓝框或 Mac 安全提示怎么办？</span>
+                <span>首次打开遇 Windows 蓝框或 Mac 提示「已损坏」怎么办？</span>
                 <svg class="faq-plus" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
               </button>
               <div class="faq-panel"><div class="faq-panel-inner">
-                <p class="faq-answer">个人免费工具暂未购买商业代码签名证书。若遇浏览器提示，Chrome / Edge 点「保留 / 仍要下载」；Windows 蓝框点「更多信息 → 仍要运行」；macOS 打开「系统设置 → 隐私与安全性」点「仍要打开」即可。所有密钥与快照仅保存在本机。</p>
+                <div class="faq-answer">
+                  <p>个人免费工具暂未购买商业代码签名证书（所有密钥与快照仅保存在本机）：</p>
+                  <p style="margin-top:6px;"><strong>Windows：</strong>Chrome/Edge 点「保留 / 仍要下载」；蓝框点「更多信息 → 仍要运行」。</p>
+                  <p style="margin-top:6px;"><strong>macOS（尤其 M1–M4 芯片）：</strong>Safari 下载的未公证 DMG 会被系统误报「已损坏，移到废纸篓」。最省事的方式是在 Mac「终端」粘贴下面任一行回车（无需密码）：</p>
+                  <div class="faq-cmd-inline">
+                    <div>
+                      <div class="faq-cmd-hint">① 推荐 · 一键免报错极速安装（自动识别 M / Intel 芯片并启动）：</div>
+                      <div class="mac-cmd-row">
+                        <code class="mac-cmd-code">curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash</code>
+                        <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="faq-cmd-hint">② 已拖入「应用程序」但打不开 · 1 秒解除隔离标记并打开：</div>
+                      <div class="mac-cmd-row">
+                        <code class="mac-cmd-code">xattr -cr /Applications/Nuviora-Hub.app &amp;&amp; open /Applications/Nuviora-Hub.app</code>
+                        <button type="button" class="mac-copy-btn" data-copy-cmd="xattr -cr /Applications/Nuviora-Hub.app && open /Applications/Nuviora-Hub.app" data-copy-msg="已复制 Mac 放行命令，打开「终端」粘贴回车即可！">复制放行</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div></div>
             </div>
 
@@ -2847,6 +2949,20 @@
             </a>
           </div>
 
+          <div class="mac-cmd-box">
+            <div class="mac-cmd-head">
+              <span class="mac-cmd-label">
+                <span>Mac 推荐 · 终端一行免「已损坏」安装</span>
+                <span class="mac-cmd-pill">M / Intel 自动识别</span>
+              </span>
+              <span style="color:var(--muted-2);font-size:11px;">打开「终端」粘贴回车</span>
+            </div>
+            <div class="mac-cmd-row">
+              <code class="mac-cmd-code">curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash</code>
+              <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
+            </div>
+          </div>
+
           <div class="download-card-meta">
             <span>Windows 10+ · macOS 12+</span>
             <a href="#faq-safe" id="footer-faq-safe" style="color:var(--ink-2);font-weight:500;">安全放行指引 →</a>
@@ -2918,7 +3034,21 @@
       <div class="dl-guide-steps">
         <div><strong>1. Chrome / Edge 拦截：</strong>点下载栏右侧「保留」或「仍要下载」。</div>
         <div><strong>2. Windows 蓝框提示：</strong>点「更多信息」→「仍要运行」。</div>
-        <div><strong>3. macOS 安全提示：</strong>系统设置 → 隐私与安全性 →「仍要打开」。</div>
+        <div style="margin-top:6px;"><strong>3. macOS 提示「已损坏」或无法打开：</strong>打开 Mac「终端」粘贴下面任一行回车即可（无需密码）：</div>
+        <div style="margin-top:8px;">
+          <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">方式 A（最省事 · 免弹窗一键安装并打开）：</div>
+          <div class="mac-cmd-row">
+            <code class="mac-cmd-code">curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash</code>
+            <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制</button>
+          </div>
+        </div>
+        <div style="margin-top:8px;">
+          <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">方式 B（已拖入应用程序 · 1 秒解除隔离）：</div>
+          <div class="mac-cmd-row">
+            <code class="mac-cmd-code">xattr -cr /Applications/Nuviora-Hub.app &amp;&amp; open /Applications/Nuviora-Hub.app</code>
+            <button type="button" class="mac-copy-btn" data-copy-cmd="xattr -cr /Applications/Nuviora-Hub.app && open /Applications/Nuviora-Hub.app" data-copy-msg="已复制 Mac 放行命令，打开「终端」粘贴回车即可！">复制</button>
+          </div>
+        </div>
       </div>
       <div class="dl-guide-actions">
         <a href="#contact" class="pill-btn pill-btn-white pill-btn-sm" onclick="document.getElementById('dl-guide-overlay').style.display='none'">扫码找顾问</a>
@@ -3388,6 +3518,11 @@
       document.getElementById("copy-wx-btn").addEventListener("click", () => copyStr("SK10209", "已复制微信号：SK10209"));
       document.getElementById("copy-qq-btn").addEventListener("click", () => copyStr("2693763435", "已复制 QQ 号：2693763435"));
       document.getElementById("copy-remark-btn").addEventListener("click", () => copyStr(currentRemark, "已复制验证备注"));
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-copy-cmd]");
+        if (!btn) return;
+        copyStr(btn.dataset.copyCmd, btn.dataset.copyMsg || "已复制终端命令");
+      });
 
       // 8. FAQ Accordion
       document.querySelectorAll(".faq-trigger").forEach((trigger) => {
