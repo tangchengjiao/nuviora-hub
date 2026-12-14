@@ -71,7 +71,7 @@ interface AddAccountModalProps {
   onOpenSupport: (scenario: SupportScenario) => void;
 }
 
-const DEFAULT_NUVIORA_URL = "https://api.nuviora.pro/v1";
+const DEFAULT_NUVIORA_URL = "https://api.nwai.asia/v1";
 
 export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   open,

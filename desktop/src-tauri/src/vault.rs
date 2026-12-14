@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use toml_edit::{value as toml_val, DocumentMut, Item, Table};
 
-pub const DEFAULT_BASE_URL: &str = "https://api.nuviora.pro/v1";
+pub const DEFAULT_BASE_URL: &str = "https://api.nwai.asia/v1";
 pub const DEFAULT_MODEL: &str = "gpt-6.1-sol";
 pub const DEFAULT_OFFICIAL_MODEL: &str = "gpt-6.2-sol";
 pub const CATALOG_FILENAME: &str = "nuviora_model_catalog.json";
@@ -188,7 +188,8 @@ pub fn normalize_base_url(raw: &str) -> String {
 }
 
 pub fn is_nuviora_url(base_url: &str) -> bool {
-    base_url.to_lowercase().contains("nuviora")
+    let lower = base_url.to_lowercase();
+    lower.contains("nwai.asia") || lower.contains("nuviora")
 }
 
 pub fn fnv1a_hex(input: &str) -> String {
@@ -2853,5 +2854,22 @@ command = "npx"
         assert!(!parsed.profiles[0].pinned);
         assert!(parsed.profiles[0].target_clients.is_empty());
         assert!(parsed.client_active_profiles.is_empty());
+    }
+
+    #[test]
+    fn test_is_nuviora_url_dual_domain_compat() {
+        assert_eq!(DEFAULT_BASE_URL, "https://api.nwai.asia/v1");
+        assert!(is_nuviora_url("https://api.nwai.asia/v1"));
+        assert!(is_nuviora_url("https://API.NWAI.ASIA"));
+        assert!(is_nuviora_url("https://api.nuviora.pro/v1"));
+        assert!(!is_nuviora_url("https://openrouter.ai/api/v1"));
+        assert_eq!(
+            sanitize_provider_id(None, "https://api.nwai.asia/v1"),
+            "nuviora"
+        );
+        assert_eq!(
+            sanitize_provider_id(None, "https://api.nuviora.pro/v1"),
+            "nuviora"
+        );
     }
 }

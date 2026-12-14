@@ -244,4 +244,11 @@ export interface ToolboxUpdateInfo {
   release_url: string;
 }
 
+export interface RuntimeConfig {
+  default_base_url: string;
+  default_model: string;
+  notice_banner: string | null;
+  portal_url: string;
+}
+
 export type SupportScenario = "trial" | "recharge" | "install" | "partner";

@@ -43,7 +43,7 @@ import {
 import qrWechat from "../assets/qr-wechat.png";
 import qrQq from "../assets/qr-qq.png";
 
-const DEFAULT_NUVIORA_URL = "https://api.nuviora.pro/v1";
+const DEFAULT_NUVIORA_URL = "https://api.nwai.asia/v1";
 const WECHAT_ID = "SK10209";
 const QQ_ID = "2693763435";
 

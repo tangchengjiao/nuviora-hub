@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { check as checkPluginUpdate, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch as pluginRelaunch } from "@tauri-apps/plugin-process";
 import type {
   AccountKind,
   AccountProfile,
@@ -13,6 +15,7 @@ import type {
   LocalInstalledSkill,
   LocalInstallerCandidate,
   PrepareOfficialLoginResult,
+  RuntimeConfig,
   SkillCatalogResponse,
   SkillHubInstallResult,
   SkillHubSearchResponse,
@@ -195,7 +198,7 @@ let mockProfiles: AccountProfile[] = [
     relay: {
       provider_id: "nuviora",
       provider_name: "Nuviora AI",
-      base_url: "https://api.nuviora.pro/v1",
+      base_url: "https://api.nwai.asia/v1",
       api_key: "sk-demo-unrestricted-wallet-key",
       model: "gpt-6.1-sol",
       cached_models: [
@@ -217,7 +220,7 @@ let mockProfiles: AccountProfile[] = [
     relay: {
       provider_id: "nuviora",
       provider_name: "Nuviora AI",
-      base_url: "https://api.nuviora.pro/v1",
+      base_url: "https://api.nwai.asia/v1",
       api_key: "sk-demo-limit-1usd-trial",
       model: "gpt-6.1-sol",
       cached_models: [
@@ -277,7 +280,7 @@ let mockProfiles: AccountProfile[] = [
 
 function normMockBaseUrl(u: string): string {
   const t = u.trim().replace(/\/+$/, "");
-  if (!t) return "https://api.nuviora.pro/v1";
+  if (!t) return "https://api.nwai.asia/v1";
   return t.endsWith("/v1") ? t : `${t}/v1`;
 }
 
@@ -291,7 +294,7 @@ function buildMockConfig(): ExistingConfig {
       active_profile_id: active.id,
       provider_id: "openai",
       provider_name: "OpenAI 官方直连",
-      base_url: "https://api.nuviora.pro/v1",
+      base_url: "https://api.nwai.asia/v1",
       api_key: "",
       model: active.official?.preferred_model || "gpt-6.2-sol",
       enable_features: true,
@@ -308,7 +311,7 @@ function buildMockConfig(): ExistingConfig {
     active_profile_id: active?.id || null,
     provider_id: relay?.provider_id || "nuviora",
     provider_name: relay?.provider_name || "Nuviora AI",
-    base_url: relay?.base_url || "https://api.nuviora.pro/v1",
+    base_url: relay?.base_url || "https://api.nwai.asia/v1",
     api_key: relay?.api_key || "",
     model: relay?.model || "gpt-6.1-sol",
     enable_features: true,
@@ -334,14 +337,26 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   if (!isTauriEnv()) {
     return {
       os: "windows",
-      app_version: "1.6.0",
+      app_version: "1.7.0",
       config_path: "C:\\Users\\Demo\\.codex\\config.toml",
       skills_dir: "C:\\Users\\Demo\\.codex\\skills",
-      default_base_url: "https://api.nuviora.pro/v1",
-      pages_url: "http://39.100.73.101:8087",
+      default_base_url: "https://api.nwai.asia/v1",
+      pages_url: "https://nwai.asia/hub/",
     };
   }
   return invoke<SystemInfo>("get_system_info");
+}
+
+export async function fetchRuntimeConfig(): Promise<RuntimeConfig> {
+  if (!isTauriEnv()) {
+    return {
+      default_base_url: "https://api.nwai.asia/v1",
+      default_model: "gpt-6.1-sol",
+      notice_banner: null,
+      portal_url: "https://nwai.asia/hub/",
+    };
+  }
+  return invoke<RuntimeConfig>("fetch_runtime_config");
 }
 
 export async function detectCodexApp(): Promise<CodexDetectResult> {
@@ -932,12 +947,29 @@ export async function checkToolboxUpdate(): Promise<ToolboxUpdateInfo> {
   if (!isTauriEnv()) {
     return {
       has_update: false,
-      current_version: "1.4.0",
-      latest_version: "1.4.0",
-      release_url: "https://tangchengjiao.github.io/nuviora-hub/",
+      current_version: "1.7.0",
+      latest_version: "1.7.0",
+      release_url: "https://nwai.asia/hub/",
     };
   }
   return invoke<ToolboxUpdateInfo>("check_toolbox_update");
+}
+
+export type NativeAppUpdate = Update;
+
+export async function checkNativeAppUpdate(): Promise<NativeAppUpdate | null> {
+  if (!isTauriEnv()) return null;
+  try {
+    const update = await checkPluginUpdate();
+    return update ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function relaunchApp(): Promise<void> {
+  if (!isTauriEnv()) return;
+  await pluginRelaunch();
 }
 
 export async function listenInstallProgress(

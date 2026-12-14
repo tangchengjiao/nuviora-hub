@@ -23,9 +23,9 @@ jobs:
           - platform: windows-latest
             args: "--bundles nsis"
           - platform: macos-latest
-            args: "--target aarch64-apple-darwin --bundles dmg"
+            args: "--target aarch64-apple-darwin --bundles app,dmg"
           - platform: macos-latest
-            args: "--target x86_64-apple-darwin --bundles dmg"
+            args: "--target x86_64-apple-darwin --bundles app,dmg"
 
     runs-on: ${{ matrix.platform }}
 
@@ -56,6 +56,8 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           projectPath: desktop
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
@@ -64,11 +66,12 @@ jobs:
             ## 诺维 AI · Nuviora Hub 正式版
 
             - **Windows 10/11 用户**：下载 `*-setup.exe` 双击安装（首次遇 Windows 蓝框点「更多信息 → 仍要运行」）
-            - **macOS Apple 芯片 (M1–M4)**：下载 `*aarch64.dmg` 拖入「应用程序」
-            - **macOS Intel 芯片**：下载 `*x64.dmg` 拖入「应用程序」
+            - **macOS 一行零拦截安装（推荐）**：打开终端执行 `curl -fsSL https://nwai.asia/install-mac.sh | bash`
+            - **macOS 手动 DMG**：Apple 芯片 (M1–M4) 下载 `*aarch64.dmg`；Intel 芯片下载 `*x64.dmg`
+            - **软件内热更新**：`v1.7.0+` 内置 Ed25519 签名校验自动更新弹窗，后续版本一键升级无需重新下载。
 
-            > 品牌下载官网（含国内加速线路与专属顾问支持）：https://tangchengjiao.github.io/nuviora-hub/
-            > 内测旧版用户卸载原“阿诺 AI 工具箱”即可，本地 `~/.codex/` 密钥配置与技能 100% 通用无损。
+            > 官方下载门户（HTTPS 加速直连与专属顾问支持）：https://nwai.asia/hub/
+            > 本地 `~/.codex/` 密钥配置与技能 100% 通用无损，同时兼容新站 `api.nwai.asia` 与旧站密钥。
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

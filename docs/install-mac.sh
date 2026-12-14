@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 诺维 AI · Nuviora Hub — macOS 一键免「已损坏」安装脚本
-# 用法：curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash
+# 用法：curl -fsSL https://nwai.asia/install-mac.sh | bash
 set -euo pipefail
 
 APP_NAME="Nuviora-Hub.app"
-FALLBACK_VER="1.6.2"
-CN_ORIGIN="http://39.100.73.101:8087"
+FALLBACK_VER="1.7.0"
+PRIMARY_ORIGIN="https://nwai.asia"
+CN_BACKUP_ORIGIN="http://39.100.73.101:8087"
 GH_REPO="https://github.com/tangchengjiao/nuviora-hub"
 
 echo ""
@@ -38,9 +39,12 @@ else
 fi
 echo "▶ [1/4] 检测到本机架构：${CHIP_LABEL}"
 
-# 2. 动态获取最新版本号（纯原生工具，不触发 Xcode 命令行弹窗）
+# 2. 动态获取最新版本号（优先 HTTPS 官网节点，失败回退国内备用节点）
 VERSION="$FALLBACK_VER"
-MANIFEST_JSON="$(curl -fsSL --connect-timeout 5 --max-time 8 "${CN_ORIGIN}/release-manifest.json" 2>/dev/null || true)"
+MANIFEST_JSON="$(curl -fsSL --connect-timeout 5 --max-time 8 "${PRIMARY_ORIGIN}/release-manifest.json" 2>/dev/null || true)"
+if [ -z "$MANIFEST_JSON" ]; then
+  MANIFEST_JSON="$(curl -fsSL --connect-timeout 5 --max-time 8 "${CN_BACKUP_ORIGIN}/release-manifest.json" 2>/dev/null || true)"
+fi
 if [ -n "$MANIFEST_JSON" ]; then
   PARSED_VER="$(printf '%s\n' "$MANIFEST_JSON" | grep -m 1 '"version"' | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)"
   if printf '%s' "$PARSED_VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
@@ -49,7 +53,8 @@ if [ -n "$MANIFEST_JSON" ]; then
 fi
 
 DMG_FILE="Nuviora-Hub_${VERSION}_${DMG_SUFFIX}.dmg"
-CN_URL="${CN_ORIGIN}/releases/${DMG_FILE}"
+PRIMARY_URL="${PRIMARY_ORIGIN}/releases/${DMG_FILE}"
+CN_URL="${CN_BACKUP_ORIGIN}/releases/${DMG_FILE}"
 GH_URL="${GH_REPO}/releases/download/v${VERSION}/${DMG_FILE}"
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nuviora-install.XXXXXX")"
@@ -65,11 +70,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 3. 优先从国内高速节点下载，失败自动回退 GitHub 官方原链
-echo "▶ [2/4] 正在下载 Nuviora Hub v${VERSION}（国内高速直连）..."
-if ! curl -fL --progress-bar --connect-timeout 10 --retry 2 "$CN_URL" -o "$DMG_PATH"; then
-  echo "  国内节点暂不可达，自动切换至 GitHub 原链下载..."
-  curl -fL --progress-bar --connect-timeout 15 --retry 2 "$GH_URL" -o "$DMG_PATH"
+# 3. 优先从 HTTPS 官网高速节点下载，失败自动回退国内备用节点与 GitHub 官方原链
+echo "▶ [2/4] 正在下载 Nuviora Hub v${VERSION}（HTTPS 高速直连）..."
+if ! curl -fL --progress-bar --connect-timeout 10 --retry 2 "$PRIMARY_URL" -o "$DMG_PATH"; then
+  echo "  主节点暂不可达，自动切换至国内备用节点..."
+  if ! curl -fL --progress-bar --connect-timeout 10 --retry 2 "$CN_URL" -o "$DMG_PATH"; then
+    echo "  备用节点暂不可达，自动切换至 GitHub 原链下载..."
+    curl -fL --progress-bar --connect-timeout 15 --retry 2 "$GH_URL" -o "$DMG_PATH"
+  fi
 fi
 
 # 4. 挂载镜像并安全安装到应用程序目录
@@ -113,4 +121,4 @@ echo "▶ [4/4] 安装完成！已部署至：${TARGET_APP}"
 echo "✓ 正在为你自动启动 诺维 AI · Nuviora Hub..."
 open "$TARGET_APP"
 echo ""
-echo "提示：后续直接从「启动台」或「应用程序」打开即可，如遇问题加微信 SK10209。"
+echo "提示：后续版本支持软件内一键自动更新；如遇问题加微信 SK10209。"

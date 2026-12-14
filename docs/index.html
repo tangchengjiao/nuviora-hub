@@ -2051,7 +2051,7 @@
             </svg>
           </span>
           <span class="brand-name">诺维 AI</span>
-          <span class="brand-tag" id="nav-ver-tag">v1.6.2</span>
+          <span class="brand-tag" id="nav-ver-tag">v1.7.0</span>
         </a>
 
         <div class="nav-links">
@@ -2143,7 +2143,7 @@
         </div>
 
         <div class="hero-sub-meta">
-          <span id="version-pill">v1.6.2 免费版 · 仅 2.6 MB</span>
+          <span id="version-pill">v1.7.0 免费版 · 内置自动更新</span>
           <span class="meta-sep">｜</span>
           <a id="link-mac-arm" href="#">Mac (Apple)</a>
           <span class="meta-sep">·</span>
@@ -2763,7 +2763,7 @@
               </div>
             </div>
             <div style="margin-top: 18px;">
-              <a href="https://api.nuviora.pro" target="_blank" rel="noopener" class="text-link">官网余额控制台 (api.nuviora.pro) ↗</a>
+              <a href="https://api.nwai.asia" target="_blank" rel="noopener" class="text-link">官网余额控制台 (api.nwai.asia) ↗</a>
             </div>
           </div>
 
@@ -2840,8 +2840,8 @@
                     <div>
                       <div class="faq-cmd-hint">① 推荐 · 一键免报错极速安装（自动识别 M / Intel 芯片并启动）：</div>
                       <div class="mac-cmd-row">
-                        <code class="mac-cmd-code">curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash</code>
-                        <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
+                        <code class="mac-cmd-code">curl -fsSL https://nwai.asia/install-mac.sh | bash</code>
+                        <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
                       </div>
                     </div>
                     <div>
@@ -2958,8 +2958,8 @@
               <span style="color:var(--muted-2);font-size:11px;">打开「终端」粘贴回车</span>
             </div>
             <div class="mac-cmd-row">
-              <code class="mac-cmd-code">curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash</code>
-              <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
+              <code class="mac-cmd-code">curl -fsSL https://nwai.asia/install-mac.sh | bash</code>
+              <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
             </div>
           </div>
 
@@ -2983,7 +2983,7 @@
             <div class="footer-col-title">发布与生态</div>
             <ul class="footer-col-list">
               <li><a href="https://github.com/tangchengjiao/nuviora-hub/releases/latest" target="_blank" rel="noopener">GitHub 发布页</a></li>
-              <li><a href="https://api.nuviora.pro" target="_blank" rel="noopener">余额控制台</a></li>
+              <li><a href="https://api.nwai.asia" target="_blank" rel="noopener">余额控制台</a></li>
               <li><a href="https://skillhub.cn" target="_blank" rel="noopener">SkillHub 广场</a></li>
             </ul>
           </div>
@@ -3038,8 +3038,8 @@
         <div style="margin-top:8px;">
           <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">方式 A（最省事 · 免弹窗一键安装并打开）：</div>
           <div class="mac-cmd-row">
-            <code class="mac-cmd-code">curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash</code>
-            <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL http://39.100.73.101:8087/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制</button>
+            <code class="mac-cmd-code">curl -fsSL https://nwai.asia/install-mac.sh | bash</code>
+            <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制</button>
           </div>
         </div>
         <div style="margin-top:8px;">
@@ -3060,16 +3060,17 @@
   <script>
     (function () {
       const DEFAULT_MANIFEST = {
-        version: "1.6.2",
+        version: "1.7.0",
         release_page: "https://github.com/tangchengjiao/nuviora-hub/releases/latest",
         mirrors: [
-          { id: "cn_direct", label: "国内高速直连", base_url: "http://39.100.73.101:8087/releases/" },
+          { id: "nwai_https", label: "HTTPS 官网直连", base_url: "https://nwai.asia/releases/" },
+          { id: "cn_direct", label: "国内备用节点", base_url: "http://39.100.73.101:8087/releases/" },
           { id: "gh", label: "GitHub 原链", prefix: "" }
         ],
         assets: {
-          win: { name: "Nuviora-Hub_1.6.2_x64-setup.exe", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.2/Nuviora-Hub_1.6.2_x64-setup.exe" },
-          mac_arm: { name: "Nuviora-Hub_1.6.2_aarch64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.2/Nuviora-Hub_1.6.2_aarch64.dmg" },
-          mac_x64: { name: "Nuviora-Hub_1.6.2_x64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.6.2/Nuviora-Hub_1.6.2_x64.dmg" }
+          win: { name: "Nuviora-Hub_1.7.0_x64-setup.exe", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.0/Nuviora-Hub_1.7.0_x64-setup.exe" },
+          mac_arm: { name: "Nuviora-Hub_1.7.0_aarch64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.0/Nuviora-Hub_1.7.0_aarch64.dmg" },
+          mac_x64: { name: "Nuviora-Hub_1.7.0_x64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.0/Nuviora-Hub_1.7.0_x64.dmg" }
         }
       };
 
@@ -3092,7 +3093,7 @@
       let skillsList = DEFAULT_SKILLS.slice();
       let activeCategory = "ALL";
       let selectedSkillIdx = 0;
-      let mirrorIdx = window.location.protocol === "https:" ? 1 : 0;
+      let mirrorIdx = 0;
 
       const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const ua = navigator.userAgent || "";
@@ -3255,8 +3256,8 @@
       }
 
       function renderDownloads() {
-        const ver = "v" + String(manifest.version || "1.6.2").replace(/^v/, "");
-        if (versionPill) versionPill.textContent = `${ver} 免费版 · 仅 2.6 MB`;
+        const ver = "v" + String(manifest.version || "1.7.0").replace(/^v/, "");
+        if (versionPill) versionPill.textContent = `${ver} 免费版 · 内置自动更新`;
         if (navVerTag) navVerTag.textContent = ver;
 
         const shortMirror = getActiveMirror().label.replace(/（推荐）/, "").trim();
@@ -3275,11 +3276,13 @@
         footerDlMacX64.href = x64Url;
 
         if (isMac) {
-          primaryBtn.href = isArmMac ? armUrl : x64Url;
+          primaryBtn.href = "#faq-safe";
+          primaryBtn.dataset.macQuickInstall = "1";
           primaryIcon.innerHTML = APPLE_ICON;
-          primaryText.textContent = isArmMac ? "免费下载 Mac (Apple) 版" : "免费下载 Mac (Intel) 版";
+          primaryText.textContent = "复制 Mac 一键安装命令（免拦截）";
         } else {
           primaryBtn.href = winUrl;
+          delete primaryBtn.dataset.macQuickInstall;
           primaryIcon.innerHTML = WIN_ICON;
           primaryText.textContent = "免费下载 Windows 版";
         }
@@ -3291,6 +3294,17 @@
           if (isWeChatOrQQ) {
             e.preventDefault();
             document.getElementById("wx-overlay").style.display = "flex";
+            return;
+          }
+          if (el === primaryBtn && primaryBtn.dataset.macQuickInstall === "1") {
+            e.preventDefault();
+            const cmd = "curl -fsSL https://nwai.asia/install-mac.sh | bash";
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(cmd).catch(() => {});
+            }
+            showToast("已复制 Mac 一键安装命令！打开「终端」粘贴回车即可零拦截自动安装");
+            const modal = document.getElementById("dl-guide-overlay");
+            if (modal) modal.style.display = "flex";
             return;
           }
           setTimeout(() => {

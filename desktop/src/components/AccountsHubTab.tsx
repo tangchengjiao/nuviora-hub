@@ -96,7 +96,7 @@ function maskKey(key: string): string {
 
 function normBaseUrl(url: string): string {
   const t = url.trim().replace(/\/+$/, "").toLowerCase();
-  if (!t) return "https://api.nuviora.pro/v1";
+  if (!t) return "https://api.nwai.asia/v1";
   return t.endsWith("/v1") ? t : `${t}/v1`;
 }
 
@@ -811,7 +811,7 @@ export const AccountsHubTab: React.FC<AccountsHubTabProps> = ({
                   诺维算力密钥仓
                 </h2>
                 <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[10.5px] font-bold text-blue-700">
-                  api.nuviora.pro · 免登录直查 USD 余额
+                  api.nwai.asia · 免登录直查 USD 余额（兼容旧站密钥）
                 </span>
                 {nuvioraTotalSummary.count > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-extrabold text-emerald-700 tabular-nums">

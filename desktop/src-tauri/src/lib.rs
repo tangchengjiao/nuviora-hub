@@ -29,6 +29,8 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 const GITHUB_REPO: &str = "tangchengjiao/nuviora-hub";
+const PRIMARY_HUB_BASE_URL: &str = "https://nwai.asia";
+const PRIMARY_HUB_PORTAL_URL: &str = "https://nwai.asia/hub/";
 const SELF_HOSTED_BASE_URL: &str = "http://39.100.73.101:8087";
 const PAGES_BASE_URL: &str = "https://tangchengjiao.github.io/nuviora-hub";
 const SKILLHUB_API_BASE: &str = "https://api.skillhub.cn";
@@ -313,6 +315,14 @@ struct ToolboxUpdateInfo {
     release_url: String,
 }
 
+#[derive(Serialize, Deserialize, Clone)]
+struct RuntimeConfig {
+    default_base_url: String,
+    default_model: String,
+    notice_banner: Option<String>,
+    portal_url: String,
+}
+
 // ============================================================================
 // System Info & Codex Detection
 // ============================================================================
@@ -334,7 +344,7 @@ fn get_system_info() -> Result<SystemInfo, String> {
         config_path: cfg_path.to_string_lossy().to_string(),
         skills_dir: skills_dir.to_string_lossy().to_string(),
         default_base_url: DEFAULT_BASE_URL.to_string(),
-        pages_url: SELF_HOSTED_BASE_URL.to_string(),
+        pages_url: PRIMARY_HUB_PORTAL_URL.to_string(),
     })
 }
 
@@ -2684,6 +2694,8 @@ fn get_embedded_skill_content(skill_id: &str) -> Option<&'static str> {
 #[tauri::command]
 async fn fetch_skill_catalog() -> Result<SkillCatalogResponse, String> {
     let urls = [
+        format!("{}/catalog/skills.json", PRIMARY_HUB_BASE_URL),
+        format!("{}/catalog/skills.json", SELF_HOSTED_BASE_URL),
         format!("{}/catalog/skills.json", PAGES_BASE_URL),
         format!(
             "https://cdn.jsdelivr.net/gh/{}@main/catalog/skills.json",
@@ -2759,6 +2771,8 @@ async fn install_skill(skill_id: String, file_path: String) -> Result<String, St
     let mut content: Option<String> = None;
     let clean_rel = file_path.trim_start_matches('/');
     let urls = [
+        format!("{}/{}", PRIMARY_HUB_BASE_URL, clean_rel),
+        format!("{}/{}", SELF_HOSTED_BASE_URL, clean_rel),
         format!("{}/{}", PAGES_BASE_URL, clean_rel),
         format!(
             "https://cdn.jsdelivr.net/gh/{}@main/{}",
@@ -3324,11 +3338,78 @@ fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn fetch_runtime_config() -> Result<RuntimeConfig, String> {
+    let fallback = RuntimeConfig {
+        default_base_url: DEFAULT_BASE_URL.to_string(),
+        default_model: DEFAULT_MODEL.to_string(),
+        notice_banner: None,
+        portal_url: PRIMARY_HUB_PORTAL_URL.to_string(),
+    };
+
+    let urls = [
+        format!("{}/updates/runtime-config.json", PRIMARY_HUB_BASE_URL),
+        format!("{}/updates/runtime-config.json", SELF_HOSTED_BASE_URL),
+    ];
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .user_agent(format!("Nuviora-Hub/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return Ok(fallback),
+    };
+
+    for url in urls {
+        if let Ok(resp) = client.get(&url).send().await {
+            if resp.status().is_success() {
+                if let Ok(json) = resp.json::<Value>().await {
+                    let base = json
+                        .get("default_base_url")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.trim())
+                        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+                        .map(normalize_base_url)
+                        .unwrap_or_else(|| fallback.default_base_url.clone());
+                    let model = json
+                        .get("default_model")
+                        .and_then(|v| v.as_str())
+                        .map(sanitize_single_line)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| fallback.default_model.clone());
+                    let notice_banner = json
+                        .get("notice_banner")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty());
+                    let portal_url = json
+                        .get("portal_url")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+                        .unwrap_or_else(|| fallback.portal_url.clone());
+
+                    return Ok(RuntimeConfig {
+                        default_base_url: base,
+                        default_model: model,
+                        notice_banner,
+                        portal_url,
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(fallback)
+}
+
+#[tauri::command]
 async fn check_toolbox_update() -> Result<ToolboxUpdateInfo, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
-    let release_url = SELF_HOSTED_BASE_URL.to_string();
+    let release_url = PRIMARY_HUB_PORTAL_URL.to_string();
 
     let manifest_urls = [
+        format!("{}/release-manifest.json", PRIMARY_HUB_BASE_URL),
         format!("{}/release-manifest.json", SELF_HOSTED_BASE_URL),
         format!("{}/release-manifest.json", PAGES_BASE_URL),
         format!(
@@ -3339,7 +3420,7 @@ async fn check_toolbox_update() -> Result<ToolboxUpdateInfo, String> {
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
-        .user_agent("Nuviora-Hub/1.6.0")
+        .user_agent(format!("Nuviora-Hub/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -3381,8 +3462,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_system_info,
+            fetch_runtime_config,
             detect_codex_app,
             install_codex_app,
             cancel_codex_install,

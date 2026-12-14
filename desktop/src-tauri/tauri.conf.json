@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Nuviora-Hub",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "identifier": "pro.nuviora.hub",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -27,6 +27,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "publisher": "Nuviora AI",
     "copyright": "Copyright (c) 2026 Nuviora AI",
@@ -52,6 +53,18 @@
         "displayLanguageSelector": false,
         "languages": ["SimpChinese", "English"],
         "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE5NDg0OTRDOEIwMUI5Q0IKUldUTHVRR0xURWxJcVppa054eFIvaER4c1FsK0c1bDYwTGFxMENod2pCcEJLSkhMemR1L1F3Z2cK",
+      "endpoints": [
+        "https://nwai.asia/updates/latest.json",
+        "https://github.com/tangchengjiao/nuviora-hub/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

@@ -17,12 +17,17 @@ import { AccountsHubTab } from "./components/AccountsHubTab";
 import { SkillMarketTab } from "./components/SkillMarketTab";
 import { SupportModal } from "./components/SupportModal";
 import { OnboardingWizard } from "./components/OnboardingWizard";
+import {
+  UpdateModal,
+  type UpdateDownloadState,
+} from "./components/UpdateModal";
 import type {
   AccountKind,
   AccountProfile,
   CodexDetectResult,
   ExistingConfig,
   ProfileUsageCacheEntry,
+  RuntimeConfig,
   SkillCatalogResponse,
   SupportScenario,
   SystemInfo,
@@ -32,9 +37,11 @@ import type {
 } from "./types";
 import {
   captureCurrentOfficialAccount,
+  checkNativeAppUpdate,
   checkToolboxUpdate,
   deleteAccountProfile,
   detectCodexApp,
+  fetchRuntimeConfig,
   fetchSkillCatalog,
   getSystemInfo,
   launchCodexApp,
@@ -42,12 +49,14 @@ import {
   openExternalUrl,
   prepareNextOfficialLogin,
   readExistingConfig,
+  relaunchApp,
   restartCodexApp,
   saveRelayAccount,
   switchAccountProfile,
   updateAccountProfile,
   updateRelaySite,
   verifyApiKey,
+  type NativeAppUpdate,
 } from "./lib/tauriApi";
 
 type TopTab = "workspace" | "accounts" | "skills";
@@ -84,7 +93,7 @@ export const App: React.FC = () => {
   const [activeMode, setActiveMode] = useState<AccountKind>("nuviora");
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [providerName, setProviderName] = useState("Nuviora AI");
-  const [baseUrl, setBaseUrl] = useState("https://api.nuviora.pro/v1");
+  const [baseUrl, setBaseUrl] = useState("https://api.nwai.asia/v1");
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("gpt-6.1-sol");
   const [enableFeatures, setEnableFeatures] = useState(true);
@@ -107,6 +116,15 @@ export const App: React.FC = () => {
   const [catalog, setCatalog] = useState<SkillCatalogResponse | null>(null);
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<ToolboxUpdateInfo | null>(null);
+  const [runtimeConfig, setRuntimeConfig] = useState<RuntimeConfig | null>(null);
+  const [nativeUpdate, setNativeUpdate] = useState<NativeAppUpdate | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updateDownloadState, setUpdateDownloadState] =
+    useState<UpdateDownloadState>("available");
+  const [updateProgress, setUpdateProgress] = useState(0);
+  const [updateDownloadedBytes, setUpdateDownloadedBytes] = useState(0);
+  const [updateTotalBytes, setUpdateTotalBytes] = useState<number | null>(null);
+  const [updateErrorMsg, setUpdateErrorMsg] = useState<string | null>(null);
 
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportScenario, setSupportScenario] =
@@ -328,8 +346,31 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     getSystemInfo().then(setSysInfo).catch(() => {});
+    fetchRuntimeConfig()
+      .then((rc) => {
+        setRuntimeConfig(rc);
+      })
+      .catch(() => {});
     loadSkills();
     checkToolboxUpdate().then(setUpdateInfo).catch(() => {});
+
+    // Check signed native updater silently 1.8s after boot
+    const updaterTimer = window.setTimeout(() => {
+      checkNativeAppUpdate()
+        .then((upd) => {
+          if (upd) {
+            setNativeUpdate(upd);
+            setUpdateInfo((prev) => ({
+              has_update: true,
+              current_version: prev?.current_version || upd.currentVersion || "1.7.0",
+              latest_version: upd.version,
+              release_url: prev?.release_url || "https://nwai.asia/hub/",
+            }));
+            setUpdateModalOpen(true);
+          }
+        })
+        .catch(() => {});
+    }, 1800);
 
     Promise.all([detectCodexApp(), readExistingConfig(), listAccountProfiles()])
       .then(([detected, cfg, vault]) => {
@@ -360,6 +401,8 @@ export const App: React.FC = () => {
         setDetecting(false);
         setWizardAutoChecked(true);
       });
+
+    return () => window.clearTimeout(updaterTimer);
   }, []);
 
   const handleConfigSaved = async (params: {
@@ -665,6 +708,39 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleStartNativeUpdate = async () => {
+    if (!nativeUpdate) return;
+    setUpdateDownloadState("downloading");
+    setUpdateProgress(0);
+    setUpdateDownloadedBytes(0);
+    setUpdateTotalBytes(null);
+    setUpdateErrorMsg(null);
+    let downloaded = 0;
+    let total: number | null = null;
+    try {
+      await nativeUpdate.downloadAndInstall((event) => {
+        if (event.event === "Started") {
+          total = event.data.contentLength ?? null;
+          setUpdateTotalBytes(total);
+        } else if (event.event === "Progress") {
+          downloaded += event.data.chunkLength;
+          setUpdateDownloadedBytes(downloaded);
+          if (total && total > 0) {
+            setUpdateProgress(Math.min(99, Math.round((downloaded / total) * 100)));
+          }
+        } else if (event.event === "Finished") {
+          setUpdateProgress(100);
+          setUpdateDownloadState("installing");
+        }
+      });
+      setUpdateDownloadState("ready");
+      await relaunchApp();
+    } catch (e) {
+      setUpdateDownloadState("error");
+      setUpdateErrorMsg(String(e));
+    }
+  };
+
   const installedSkills = catalog?.skills.filter((s) => s.installed) ?? [];
   const osLabel = sysInfo?.os === "macos" ? "Mac" : "Win";
   const portalUrl = (() => {
@@ -672,7 +748,7 @@ export const App: React.FC = () => {
       const u = new URL(baseUrl);
       return `${u.protocol}//${u.host}`;
     } catch {
-      return "https://api.nuviora.pro";
+      return "https://api.nwai.asia";
     }
   })();
 
@@ -706,7 +782,7 @@ export const App: React.FC = () => {
                 Nuviora Hub
               </span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
-                v{sysInfo?.app_version || "1.6.0"}
+                v{sysInfo?.app_version || "1.7.0"}
               </span>
             </div>
           </div>
@@ -785,13 +861,13 @@ export const App: React.FC = () => {
 
         {/* Right: Restrained Utility Actions */}
         <div className="flex items-center gap-2 shrink-0">
-          {updateInfo?.has_update && (
+          {(updateInfo?.has_update || nativeUpdate) && (
             <button
-              onClick={() => openExternalUrl(updateInfo.release_url)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold"
+              onClick={() => setUpdateModalOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shadow-sm"
             >
               <ArrowUpCircle className="w-3.5 h-3.5" />
-              新版 v{updateInfo.latest_version}
+              新版 v{nativeUpdate?.version || updateInfo?.latest_version}
             </button>
           )}
           <button
@@ -812,7 +888,7 @@ export const App: React.FC = () => {
           <button
             onClick={() =>
               openExternalUrl(
-                sysInfo?.pages_url || "http://39.100.73.101:8087"
+                runtimeConfig?.portal_url || sysInfo?.pages_url || "https://nwai.asia/hub/"
               )
             }
             className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-blue-600 transition-colors"
@@ -826,6 +902,14 @@ export const App: React.FC = () => {
       {/* Fluid Adaptive Full-Height Main Content (Keep Workspace & Accounts mounted via CSS hidden to preserve wizard & download progress!) */}
       <main className="flex-1 overflow-y-auto">
         <div className="w-full min-h-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex flex-col">
+          {/* Optional Cloud Runtime Notice Banner */}
+          {runtimeConfig?.notice_banner && (
+            <div className="mb-3 rounded-xl bg-amber-50 border border-amber-200/90 px-4 py-2 flex items-center gap-2 text-xs text-amber-950">
+              <Info className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="font-medium">{runtimeConfig.notice_banner}</span>
+            </div>
+          )}
+
           {/* Gentle One-Time Wayfinding Tip after Completing Onboarding Wizard */}
           {showWayfindingTip && activeTab === "workspace" && (
             <div className="mb-3 rounded-xl bg-blue-50 border border-blue-200/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-950">
@@ -996,6 +1080,41 @@ export const App: React.FC = () => {
           onNotify={showToast}
         />
       )}
+
+      {/* Native Signed Auto-Updater Modal */}
+      <UpdateModal
+        open={updateModalOpen}
+        currentVersion={
+          sysInfo?.app_version ||
+          nativeUpdate?.currentVersion ||
+          updateInfo?.current_version ||
+          "1.7.0"
+        }
+        latestVersion={
+          nativeUpdate?.version || updateInfo?.latest_version || "1.7.0"
+        }
+        releaseNotes={nativeUpdate?.body}
+        releaseUrl={
+          updateInfo?.release_url ||
+          runtimeConfig?.portal_url ||
+          "https://nwai.asia/hub/"
+        }
+        nativeSupported={Boolean(nativeUpdate)}
+        downloadState={updateDownloadState}
+        progressPercent={updateProgress}
+        downloadedBytes={updateDownloadedBytes}
+        totalBytes={updateTotalBytes}
+        errorMessage={updateErrorMsg}
+        onStartUpdate={handleStartNativeUpdate}
+        onManualDownload={() =>
+          openExternalUrl(
+            updateInfo?.release_url ||
+              runtimeConfig?.portal_url ||
+              "https://nwai.asia/hub/"
+          )
+        }
+        onClose={() => setUpdateModalOpen(false)}
+      />
 
       {/* Support Modal */}
       <SupportModal
