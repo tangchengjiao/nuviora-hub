@@ -2051,7 +2051,7 @@
             </svg>
           </span>
           <span class="brand-name">诺维 AI</span>
-          <span class="brand-tag" id="nav-ver-tag">v1.7.0</span>
+          <span class="brand-tag" id="nav-ver-tag">v1.7.1</span>
         </a>
 
         <div class="nav-links">
@@ -2143,13 +2143,13 @@
         </div>
 
         <div class="hero-sub-meta">
-          <span id="version-pill">v1.7.0 免费版 · 内置自动更新</span>
+          <span id="version-pill">v1.7.1 免费版 · 新老双站自动识别</span>
           <span class="meta-sep">｜</span>
           <a id="link-mac-arm" href="#">Mac (Apple)</a>
           <span class="meta-sep">·</span>
           <a id="link-mac-x64" href="#">Mac (Intel)</a>
           <span class="meta-sep">·</span>
-          <a id="link-win" href="#">Win (.exe)</a>
+          <a id="link-win" href="#">Win (.exe 直装)</a>
           <span class="meta-sep">｜</span>
           <a href="#faq-safe" id="jump-faq-safe">安全放行指引 →</a>
         </div>
@@ -2840,8 +2840,8 @@
                     <div>
                       <div class="faq-cmd-hint">① 推荐 · 一键免报错极速安装（自动识别 M / Intel 芯片并启动）：</div>
                       <div class="mac-cmd-row">
-                        <code class="mac-cmd-code">curl -fsSL https://nwai.asia/install-mac.sh | bash</code>
-                        <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
+                        <code class="mac-cmd-code">curl -fsSL https://hub.nwai.asia/install-mac.sh | bash</code>
+                        <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://hub.nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
                       </div>
                     </div>
                     <div>
@@ -2958,8 +2958,8 @@
               <span style="color:var(--muted-2);font-size:11px;">打开「终端」粘贴回车</span>
             </div>
             <div class="mac-cmd-row">
-              <code class="mac-cmd-code">curl -fsSL https://nwai.asia/install-mac.sh | bash</code>
-              <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
+              <code class="mac-cmd-code">curl -fsSL https://hub.nwai.asia/install-mac.sh | bash</code>
+              <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://hub.nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制命令</button>
             </div>
           </div>
 
@@ -3032,14 +3032,14 @@
       </div>
       <p class="wx-card-desc">个人免费工具暂未购买商业签名证书，若遇浏览器或系统提示按以下一步放行即可（所有凭证仅保存在本机）：</p>
       <div class="dl-guide-steps">
-        <div><strong>1. Chrome / Edge 拦截：</strong>点下载栏右侧「保留」或「仍要下载」。</div>
-        <div><strong>2. Windows 蓝框提示：</strong>点「更多信息」→「仍要运行」。</div>
+        <div><strong>1. Windows ZIP 防拦截包（推荐）：</strong>下载完右键「全部解压缩」，双击文件夹内的 <code>*-setup.exe</code> 即可安装。</div>
+        <div><strong>2. 如遇浏览器/蓝框提示：</strong>Chrome/Edge 点「保留」；Windows 蓝框点「更多信息」→「仍要运行」（装过一次后支持软件内热更新，不再需浏览器下载）。</div>
         <div style="margin-top:6px;"><strong>3. macOS 提示「已损坏」或无法打开：</strong>打开 Mac「终端」粘贴下面任一行回车即可（无需密码）：</div>
         <div style="margin-top:8px;">
           <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">方式 A（最省事 · 免弹窗一键安装并打开）：</div>
           <div class="mac-cmd-row">
-            <code class="mac-cmd-code">curl -fsSL https://nwai.asia/install-mac.sh | bash</code>
-            <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制</button>
+            <code class="mac-cmd-code">curl -fsSL https://hub.nwai.asia/install-mac.sh | bash</code>
+            <button type="button" class="mac-copy-btn" data-copy-cmd="curl -fsSL https://hub.nwai.asia/install-mac.sh | bash" data-copy-msg="已复制 Mac 一键安装命令，打开「终端」粘贴回车即可！">复制</button>
           </div>
         </div>
         <div style="margin-top:8px;">
@@ -3060,17 +3060,19 @@
   <script>
     (function () {
       const DEFAULT_MANIFEST = {
-        version: "1.7.0",
+        version: "1.7.1",
         release_page: "https://github.com/tangchengjiao/nuviora-hub/releases/latest",
         mirrors: [
-          { id: "nwai_https", label: "HTTPS 官网直连", base_url: "https://nwai.asia/releases/" },
-          { id: "cn_direct", label: "国内备用节点", base_url: "http://39.100.73.101:8087/releases/" },
+          { id: "hub_https", label: "HTTPS 专属主站", base_url: "https://hub.nwai.asia/releases/" },
+          { id: "nwai_https", label: "香港主域备用", base_url: "https://nwai.asia/releases/" },
+          { id: "cn_direct", label: "国内节点备用", base_url: "http://39.100.73.101:8087/releases/" },
           { id: "gh", label: "GitHub 原链", prefix: "" }
         ],
         assets: {
-          win: { name: "Nuviora-Hub_1.7.0_x64-setup.exe", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.0/Nuviora-Hub_1.7.0_x64-setup.exe" },
-          mac_arm: { name: "Nuviora-Hub_1.7.0_aarch64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.0/Nuviora-Hub_1.7.0_aarch64.dmg" },
-          mac_x64: { name: "Nuviora-Hub_1.7.0_x64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.0/Nuviora-Hub_1.7.0_x64.dmg" }
+          win_zip: { name: "Nuviora-Hub_1.7.1_Windows.zip", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.1/Nuviora-Hub_1.7.1_Windows.zip" },
+          win: { name: "Nuviora-Hub_1.7.1_x64-setup.exe", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.1/Nuviora-Hub_1.7.1_x64-setup.exe" },
+          mac_arm: { name: "Nuviora-Hub_1.7.1_aarch64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.1/Nuviora-Hub_1.7.1_aarch64.dmg" },
+          mac_x64: { name: "Nuviora-Hub_1.7.1_x64.dmg", url: "https://github.com/tangchengjiao/nuviora-hub/releases/download/v1.7.1/Nuviora-Hub_1.7.1_x64.dmg" }
         }
       };
 
@@ -3256,14 +3258,15 @@
       }
 
       function renderDownloads() {
-        const ver = "v" + String(manifest.version || "1.7.0").replace(/^v/, "");
-        if (versionPill) versionPill.textContent = `${ver} 免费版 · 内置自动更新`;
+        const ver = "v" + String(manifest.version || "1.7.1").replace(/^v/, "");
+        if (versionPill) versionPill.textContent = `${ver} 免费版 · 新老双站自动识别`;
         if (navVerTag) navVerTag.textContent = ver;
 
         const shortMirror = getActiveMirror().label.replace(/（推荐）/, "").trim();
         if (navMirrorBtn) navMirrorBtn.textContent = `${shortMirror} ▾`;
         if (footerMirrorBtn) footerMirrorBtn.textContent = `${shortMirror} ▾`;
 
+        const winZipUrl = wrapAssetUrl(manifest.assets && (manifest.assets.win_zip || manifest.assets.win));
         const winUrl = wrapAssetUrl(manifest.assets && manifest.assets.win);
         const armUrl = wrapAssetUrl(manifest.assets && manifest.assets.mac_arm);
         const x64Url = wrapAssetUrl(manifest.assets && manifest.assets.mac_x64);
@@ -3271,7 +3274,7 @@
         linkWin.href = winUrl;
         linkMacArm.href = armUrl;
         linkMacX64.href = x64Url;
-        footerDlWin.href = winUrl;
+        footerDlWin.href = winZipUrl;
         footerDlMacArm.href = armUrl;
         footerDlMacX64.href = x64Url;
 
@@ -3281,10 +3284,10 @@
           primaryIcon.innerHTML = APPLE_ICON;
           primaryText.textContent = "复制 Mac 一键安装命令（免拦截）";
         } else {
-          primaryBtn.href = winUrl;
+          primaryBtn.href = winZipUrl;
           delete primaryBtn.dataset.macQuickInstall;
           primaryIcon.innerHTML = WIN_ICON;
-          primaryText.textContent = "免费下载 Windows 版";
+          primaryText.textContent = "免费下载 Windows 版（防拦截 ZIP）";
         }
       }
 
@@ -3298,7 +3301,7 @@
           }
           if (el === primaryBtn && primaryBtn.dataset.macQuickInstall === "1") {
             e.preventDefault();
-            const cmd = "curl -fsSL https://nwai.asia/install-mac.sh | bash";
+            const cmd = "curl -fsSL https://hub.nwai.asia/install-mac.sh | bash";
             if (navigator.clipboard && navigator.clipboard.writeText) {
               navigator.clipboard.writeText(cmd).catch(() => {});
             }

@@ -29,8 +29,9 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 const GITHUB_REPO: &str = "tangchengjiao/nuviora-hub";
-const PRIMARY_HUB_BASE_URL: &str = "https://nwai.asia";
-const PRIMARY_HUB_PORTAL_URL: &str = "https://nwai.asia/hub/";
+const PRIMARY_HUB_BASE_URL: &str = "https://hub.nwai.asia";
+const SECONDARY_HUB_BASE_URL: &str = "https://nwai.asia";
+const PRIMARY_HUB_PORTAL_URL: &str = "https://hub.nwai.asia";
 const SELF_HOSTED_BASE_URL: &str = "http://39.100.73.101:8087";
 const PAGES_BASE_URL: &str = "https://tangchengjiao.github.io/nuviora-hub";
 const SKILLHUB_API_BASE: &str = "https://api.skillhub.cn";
@@ -2695,6 +2696,7 @@ fn get_embedded_skill_content(skill_id: &str) -> Option<&'static str> {
 async fn fetch_skill_catalog() -> Result<SkillCatalogResponse, String> {
     let urls = [
         format!("{}/catalog/skills.json", PRIMARY_HUB_BASE_URL),
+        format!("{}/catalog/skills.json", SECONDARY_HUB_BASE_URL),
         format!("{}/catalog/skills.json", SELF_HOSTED_BASE_URL),
         format!("{}/catalog/skills.json", PAGES_BASE_URL),
         format!(
@@ -2772,6 +2774,7 @@ async fn install_skill(skill_id: String, file_path: String) -> Result<String, St
     let clean_rel = file_path.trim_start_matches('/');
     let urls = [
         format!("{}/{}", PRIMARY_HUB_BASE_URL, clean_rel),
+        format!("{}/{}", SECONDARY_HUB_BASE_URL, clean_rel),
         format!("{}/{}", SELF_HOSTED_BASE_URL, clean_rel),
         format!("{}/{}", PAGES_BASE_URL, clean_rel),
         format!(
@@ -3348,6 +3351,7 @@ async fn fetch_runtime_config() -> Result<RuntimeConfig, String> {
 
     let urls = [
         format!("{}/updates/runtime-config.json", PRIMARY_HUB_BASE_URL),
+        format!("{}/updates/runtime-config.json", SECONDARY_HUB_BASE_URL),
         format!("{}/updates/runtime-config.json", SELF_HOSTED_BASE_URL),
     ];
 
@@ -3410,6 +3414,7 @@ async fn check_toolbox_update() -> Result<ToolboxUpdateInfo, String> {
 
     let manifest_urls = [
         format!("{}/release-manifest.json", PRIMARY_HUB_BASE_URL),
+        format!("{}/release-manifest.json", SECONDARY_HUB_BASE_URL),
         format!("{}/release-manifest.json", SELF_HOSTED_BASE_URL),
         format!("{}/release-manifest.json", PAGES_BASE_URL),
         format!(

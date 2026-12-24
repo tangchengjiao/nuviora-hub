@@ -362,9 +362,9 @@ export const App: React.FC = () => {
             setNativeUpdate(upd);
             setUpdateInfo((prev) => ({
               has_update: true,
-              current_version: prev?.current_version || upd.currentVersion || "1.7.0",
+              current_version: prev?.current_version || upd.currentVersion || "1.7.1",
               latest_version: upd.version,
-              release_url: prev?.release_url || "https://nwai.asia/hub/",
+              release_url: prev?.release_url || "https://hub.nwai.asia",
             }));
             setUpdateModalOpen(true);
           }
@@ -782,7 +782,7 @@ export const App: React.FC = () => {
                 Nuviora Hub
               </span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
-                v{sysInfo?.app_version || "1.7.0"}
+                v{sysInfo?.app_version || "1.7.1"}
               </span>
             </div>
           </div>
@@ -888,7 +888,7 @@ export const App: React.FC = () => {
           <button
             onClick={() =>
               openExternalUrl(
-                runtimeConfig?.portal_url || sysInfo?.pages_url || "https://nwai.asia/hub/"
+                runtimeConfig?.portal_url || sysInfo?.pages_url || "https://hub.nwai.asia"
               )
             }
             className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-blue-600 transition-colors"
@@ -1088,16 +1088,16 @@ export const App: React.FC = () => {
           sysInfo?.app_version ||
           nativeUpdate?.currentVersion ||
           updateInfo?.current_version ||
-          "1.7.0"
+          "1.7.1"
         }
         latestVersion={
-          nativeUpdate?.version || updateInfo?.latest_version || "1.7.0"
+          nativeUpdate?.version || updateInfo?.latest_version || "1.7.1"
         }
         releaseNotes={nativeUpdate?.body}
         releaseUrl={
           updateInfo?.release_url ||
           runtimeConfig?.portal_url ||
-          "https://nwai.asia/hub/"
+          "https://hub.nwai.asia"
         }
         nativeSupported={Boolean(nativeUpdate)}
         downloadState={updateDownloadState}
@@ -1110,7 +1110,7 @@ export const App: React.FC = () => {
           openExternalUrl(
             updateInfo?.release_url ||
               runtimeConfig?.portal_url ||
-              "https://nwai.asia/hub/"
+              "https://hub.nwai.asia"
           )
         }
         onClose={() => setUpdateModalOpen(false)}

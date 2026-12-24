@@ -38,12 +38,16 @@ import {
   listenInstallProgress,
   pickLocalPackageFile,
   scanLocalInstallers,
-  verifyApiKey,
 } from "../lib/tauriApi";
+import {
+  NUVIORA_SITES,
+  getNuvioraSiteMeta,
+  normalizeNuvioraSiteUrl,
+  verifyNuvioraKeyWithAutoFallback,
+} from "../lib/nuvioraSites";
 import qrWechat from "../assets/qr-wechat.png";
 import qrQq from "../assets/qr-qq.png";
 
-const DEFAULT_NUVIORA_URL = "https://api.nwai.asia/v1";
 const WECHAT_ID = "SK10209";
 const QQ_ID = "2693763435";
 
@@ -152,10 +156,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   >([]);
 
   // Step 2: Key activation state
+  const [selectedBaseUrl, setSelectedBaseUrl] = useState<string>(() =>
+    normalizeNuvioraSiteUrl(activeBaseUrl)
+  );
   const [apiKey, setApiKey] = useState(activeKey);
   const [showKey, setShowKey] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verifyRes, setVerifyRes] = useState<VerifyResult | null>(null);
+  const [autoDetectedNote, setAutoDetectedNote] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState(false);
   const [copiedTag, setCopiedTag] = useState<string | null>(null);
   const verifySeqRef = useRef(0);
@@ -170,8 +178,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   useEffect(() => {
     if (open) {
       setStep(computeInitialStep());
+      setSelectedBaseUrl(normalizeNuvioraSiteUrl(activeBaseUrl));
       setApiKey(activeKey);
       setVerifyRes(null);
+      setAutoDetectedNote(null);
     }
   }, [open]);
 
@@ -206,24 +216,32 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   }, [open, step, codexState?.installed, installing, hasKeyOrOfficial]);
 
-  // Debounced auto-verify when pasting sk-... key in Step 2
+  // Debounced auto-verify (auto-detects both new nwai.asia & legacy nuviora.pro)
   useEffect(() => {
     if (!open || step !== 2) return;
     const clean = apiKey.trim();
     if (clean.length < 10) {
       setVerifyRes(null);
+      setAutoDetectedNote(null);
       return;
     }
     const t = window.setTimeout(async () => {
       const seq = ++verifySeqRef.current;
       setVerifying(true);
+      setAutoDetectedNote(null);
       try {
-        const res = await verifyApiKey(
-          activeBaseUrl || DEFAULT_NUVIORA_URL,
+        const auto = await verifyNuvioraKeyWithAutoFallback(
+          selectedBaseUrl,
           clean
         );
         if (seq === verifySeqRef.current) {
-          setVerifyRes(res);
+          setVerifyRes(auto.result);
+          if (auto.autoSwitched) {
+            setSelectedBaseUrl(auto.resolvedSite.baseUrl);
+            setAutoDetectedNote(
+              `已自动识别为${auto.resolvedSite.label}（${auto.resolvedSite.host}）密钥`
+            );
+          }
         }
       } catch {
         // ignore transient error while typing
@@ -232,7 +250,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       }
     }, 450);
     return () => window.clearTimeout(t);
-  }, [apiKey, open, step]);
+  }, [apiKey, selectedBaseUrl, open, step]);
 
   if (!open) return null;
 
@@ -338,11 +356,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
     setSavingKey(true);
     try {
-      const targetBase = activeBaseUrl || DEFAULT_NUVIORA_URL;
+      let targetBase = normalizeNuvioraSiteUrl(selectedBaseUrl);
       let verified = verifyRes;
       if (!verified || !verified.ok) {
-        verified = await verifyApiKey(targetBase, cleanKey);
+        const auto = await verifyNuvioraKeyWithAutoFallback(
+          targetBase,
+          cleanKey
+        );
+        verified = auto.result;
+        targetBase = auto.resolvedSite.baseUrl;
         setVerifyRes(verified);
+        if (auto.autoSwitched) {
+          setSelectedBaseUrl(targetBase);
+          setAutoDetectedNote(
+            `已自动识别为${auto.resolvedSite.label}（${auto.resolvedSite.host}）密钥`
+          );
+        }
         if (!verified.ok) {
           onNotify(verified.error || "密钥验证未通过，请核对后重试", "error");
           return;
@@ -354,13 +383,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         verified.models[0] ||
         "gpt-6.1-sol";
 
+      const siteMeta = getNuvioraSiteMeta(targetBase);
+      const defaultLabel =
+        siteMeta.id === "legacy" ? "诺维老站密钥" : "诺维主力密钥";
+
       await applyAndLaunch({
         baseUrl: targetBase,
         apiKey: cleanKey,
         model: chosenModel,
         enableFeatures,
         shouldLaunch: false,
-        label: "诺维主力密钥",
+        label: defaultLabel,
         models: verified.models,
       });
       await onConfigSaved({
@@ -368,7 +401,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         apiKey: cleanKey,
         model: chosenModel,
         enableFeatures,
-        label: "诺维主力密钥",
+        label: defaultLabel,
         verifyResult: verified,
       });
       onNotify("算力密钥已激活！选 1 个场景马上开启体验。", "success");
@@ -666,17 +699,43 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <div className="space-y-4">
               {/* Top: Paste Key */}
               <div className="rounded-2xl bg-slate-50/80 border border-slate-200 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-extrabold text-slate-900">
-                    已有算力密钥？直接粘贴到这里即可生效：
+                    已有算力密钥？直接粘贴即可（新站/老站自动识别）：
                   </label>
-                  {verifying && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-blue-600 font-semibold">
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      正在自动验真与查额...
-                    </span>
-                  )}
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-white border border-slate-200 text-[11px]">
+                    {NUVIORA_SITES.map((site) => {
+                      const active =
+                        getNuvioraSiteMeta(selectedBaseUrl).id === site.id;
+                      return (
+                        <button
+                          key={site.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedBaseUrl(site.baseUrl);
+                            setVerifyRes(null);
+                            setAutoDetectedNote(null);
+                          }}
+                          className={`px-2 py-0.5 rounded-md font-bold transition-colors ${
+                            active
+                              ? site.id === "new"
+                                ? "bg-blue-600 text-white"
+                                : "bg-amber-500 text-white"
+                              : "text-slate-500 hover:text-slate-800"
+                          }`}
+                        >
+                          {site.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+                {verifying && (
+                  <div className="inline-flex items-center gap-1 text-[11px] text-blue-600 font-semibold">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    正在自动验真与识别所属站点...
+                  </div>
+                )}
 
                 <div className="flex gap-2">
                   <div className="flex-1 relative">
@@ -719,15 +778,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
 
                 {verifyRes?.ok && (
-                  <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-bold">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                      验证通过 · 已解锁 {verifyRes.models.length} 个模型
-                    </span>
-                    {typeof verifyRes.usage?.remaining === "number" && (
-                      <span className="font-mono font-extrabold text-emerald-700">
-                        可用余额 ${verifyRes.usage.remaining.toFixed(2)} USD
+                  <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                        验证通过（{getNuvioraSiteMeta(selectedBaseUrl).label}）· 已解锁 {verifyRes.models.length} 个模型
                       </span>
+                      {typeof verifyRes.usage?.remaining === "number" && (
+                        <span className="font-mono font-extrabold text-emerald-700">
+                          可用余额 ${verifyRes.usage.remaining.toFixed(2)} USD
+                        </span>
+                      )}
+                    </div>
+                    {autoDetectedNote && (
+                      <div className="text-[11px] font-semibold text-blue-700">
+                        ✓ {autoDetectedNote}
+                      </div>
                     )}
                   </div>
                 )}

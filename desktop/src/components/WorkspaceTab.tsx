@@ -59,6 +59,7 @@ import {
 } from "../lib/tauriApi";
 import { QuotaDashboardCard } from "./QuotaDashboardCard";
 import { AddAccountModal } from "./AddAccountModal";
+import { getNuvioraSiteMeta, isAnyNuvioraUrl } from "../lib/nuvioraSites";
 
 const MODEL_HINTS: Record<string, string> = {
   "gpt-6.1-sol": "推荐主力 · 综合速度最快",
@@ -591,7 +592,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
           ? "诺维限额体验密钥"
           : verified?.usage?.mode === "unrestricted"
           ? "诺维主力钱包"
-          : baseUrl.toLowerCase().includes("nuviora")
+          : isAnyNuvioraUrl(baseUrl)
           ? "诺维算力密钥"
           : `${getHostLabel(baseUrl)} 中转`);
 
@@ -1277,16 +1278,21 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                   : "bg-blue-50/75 border-blue-300"
                 : "bg-slate-50/70 border-slate-200/75 hover:bg-white hover:border-slate-300";
 
+              const nuvSite =
+                p.kind === "nuviora"
+                  ? getNuvioraSiteMeta(p.relay?.base_url)
+                  : null;
+
               const kindTag = isOfficial
                 ? `官方 · ${p.official?.plan_label || "会员"}`
                 : isCustom
                 ? p.relay?.provider_name || "第三方中转"
-                : "诺维算力";
+                : nuvSite?.shortLabel || "诺维算力";
 
               const subLine = isOfficial
                 ? `${kindTag} · ${p.official?.email_masked || "OAuth 快照"}`
                 : p.kind === "nuviora" && typeof cachedRem === "number"
-                ? `诺维算力 · 可用 $${cachedRem.toFixed(2)} USD`
+                ? `${nuvSite?.label || "诺维算力"} · 可用 $${cachedRem.toFixed(2)} USD`
                 : `${kindTag} · ${getHostLabel(p.relay?.base_url || "")}`;
 
               return (

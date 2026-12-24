@@ -35,6 +35,7 @@ import {
   type AccountModalMode,
   type EditSiteTarget,
 } from "./AddAccountModal";
+import { getNuvioraSiteMeta } from "../lib/nuvioraSites";
 
 interface AccountsHubTabProps {
   codexState: CodexDetectResult | null;
@@ -811,7 +812,7 @@ export const AccountsHubTab: React.FC<AccountsHubTabProps> = ({
                   诺维算力密钥仓
                 </h2>
                 <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[10.5px] font-bold text-blue-700">
-                  api.nwai.asia · 免登录直查 USD 余额（兼容旧站密钥）
+                  新站 api.nwai.asia · 老站 api.nuviora.pro 双站免登录查额
                 </span>
                 {nuvioraTotalSummary.count > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-extrabold text-emerald-700 tabular-nums">
@@ -924,6 +925,20 @@ export const AccountsHubTab: React.FC<AccountsHubTabProps> = ({
                               <span className="text-sm font-extrabold text-slate-900 truncate max-w-[180px]">
                                 {p.label}
                               </span>
+                              {(() => {
+                                const site = getNuvioraSiteMeta(p.relay?.base_url);
+                                return (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                      site.id === "new"
+                                        ? "bg-blue-50 border-blue-200 text-blue-700"
+                                        : "bg-amber-50 border-amber-200 text-amber-800"
+                                    }`}
+                                  >
+                                    {site.shortLabel}
+                                  </span>
+                                );
+                              })()}
                               {isAct && (
                                 <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">
                                   使用中

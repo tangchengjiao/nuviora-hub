@@ -22,6 +22,13 @@ import type {
   VerifyResult,
 } from "../types";
 import { verifyApiKey } from "../lib/tauriApi";
+import {
+  DEFAULT_NUVIORA_URL,
+  NUVIORA_SITES,
+  getNuvioraSiteMeta,
+  normalizeNuvioraSiteUrl,
+  verifyNuvioraKeyWithAutoFallback,
+} from "../lib/nuvioraSites";
 
 export type AccountModalMode = "create" | "editKey" | "editSite";
 
@@ -71,8 +78,6 @@ interface AddAccountModalProps {
   onOpenSupport: (scenario: SupportScenario) => void;
 }
 
-const DEFAULT_NUVIORA_URL = "https://api.nwai.asia/v1";
-
 export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   open,
   mode = "create",
@@ -106,6 +111,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   const [model, setModel] = useState("gpt-6.1-sol");
   const [verifying, setVerifying] = useState(false);
   const [verifyRes, setVerifyRes] = useState<VerifyResult | null>(null);
+  const [autoDetectedNote, setAutoDetectedNote] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [localErr, setLocalErr] = useState<string | null>(null);
 
@@ -113,6 +119,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
     if (!open) return;
     setLocalErr(null);
     setVerifyRes(null);
+    setAutoDetectedNote(null);
     setShowKey(false);
 
     if (mode === "editKey" && editingProfile) {
@@ -121,7 +128,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
       setProviderName(editingProfile.relay?.provider_name || "");
       setBaseUrl(
         editingProfile.kind === "nuviora"
-          ? DEFAULT_NUVIORA_URL
+          ? normalizeNuvioraSiteUrl(editingProfile.relay?.base_url)
           : editingProfile.relay?.base_url || ""
       );
       setApiKey(editingProfile.relay?.api_key || "");
@@ -139,7 +146,11 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
       setModel("gpt-6.1-sol");
       if (initialKind === "nuviora") {
         setProviderName("Nuviora AI");
-        setBaseUrl(DEFAULT_NUVIORA_URL);
+        setBaseUrl(
+          prefillBaseUrl
+            ? normalizeNuvioraSiteUrl(prefillBaseUrl)
+            : DEFAULT_NUVIORA_URL
+        );
       } else if (initialKind === "custom") {
         setProviderName(prefillProviderName || "");
         setBaseUrl(prefillBaseUrl || "");
@@ -163,6 +174,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
     setTab(next);
     setLocalErr(null);
     setVerifyRes(null);
+    setAutoDetectedNote(null);
     if (next === "nuviora") {
       setProviderName("Nuviora AI");
       setBaseUrl(DEFAULT_NUVIORA_URL);
@@ -172,8 +184,12 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
     }
   };
 
-  const handleVerify = async (): Promise<VerifyResult | null> => {
-    const targetUrl = tab === "nuviora" ? DEFAULT_NUVIORA_URL : baseUrl.trim();
+  const handleVerify = async (): Promise<{
+    res: VerifyResult;
+    resolvedUrl: string;
+  } | null> => {
+    const targetUrl =
+      tab === "nuviora" ? normalizeNuvioraSiteUrl(baseUrl) : baseUrl.trim();
     const cleanKey = apiKey.trim();
     if (!targetUrl) {
       setLocalErr("请填写第三方中转站的接口地址（如 https://api.xxx.com/v1）");
@@ -184,9 +200,25 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
       return null;
     }
     setLocalErr(null);
+    setAutoDetectedNote(null);
     setVerifying(true);
     try {
-      const res = await verifyApiKey(targetUrl, cleanKey);
+      let res: VerifyResult;
+      let resolvedUrl = targetUrl;
+      if (tab === "nuviora") {
+        const auto = await verifyNuvioraKeyWithAutoFallback(targetUrl, cleanKey);
+        res = auto.result;
+        resolvedUrl = auto.resolvedSite.baseUrl;
+        if (auto.autoSwitched) {
+          setBaseUrl(resolvedUrl);
+          setAutoDetectedNote(
+            `已自动识别为${auto.resolvedSite.label}（${auto.resolvedSite.host}）密钥`
+          );
+        }
+      } else {
+        res = await verifyApiKey(targetUrl, cleanKey);
+      }
+
       setVerifyRes(res);
       if (res.ok && res.models.length > 0) {
         if (!model.trim() || !res.models.includes(model.trim())) {
@@ -199,7 +231,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
       } else if (!res.ok) {
         setLocalErr(res.error || "接口连通或密钥验真未通过");
       }
-      return res;
+      return { res, resolvedUrl };
     } catch (e) {
       setLocalErr(String(e));
       return null;
@@ -209,7 +241,8 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   };
 
   const handleSaveRelayClick = async (switchImmediately: boolean) => {
-    const targetUrl = tab === "nuviora" ? DEFAULT_NUVIORA_URL : baseUrl.trim();
+    let targetUrl =
+      tab === "nuviora" ? normalizeNuvioraSiteUrl(baseUrl) : baseUrl.trim();
     const cleanKey = apiKey.trim();
     if (!targetUrl) {
       setLocalErr("请填写中转接口地址（Base URL）");
@@ -224,10 +257,12 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
     try {
       let verified = verifyRes;
       if (mode === "create" && (!verified || !verified.ok)) {
-        verified = await handleVerify();
-        if (!verified || !verified.ok) {
+        const checked = await handleVerify();
+        if (!checked || !checked.res.ok) {
           return;
         }
+        verified = checked.res;
+        targetUrl = checked.resolvedUrl;
       }
       const resolvedModel = (() => {
         const cur = model.trim();
@@ -605,7 +640,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
                 <>
                   {mode === "create" && (
                     <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-blue-900">
-                      <span>已预设诺维高速节点（支持免登录直查美元余额）</span>
+                      <span>原生支持新站与老站密钥（粘贴 Key 自动识别线路）</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -619,6 +654,62 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
                       </button>
                     </div>
                   )}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      所属诺维站点（不确定直接贴 Key，检测时自动匹配）
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {NUVIORA_SITES.map((site) => {
+                        const selected =
+                          getNuvioraSiteMeta(baseUrl).id === site.id;
+                        return (
+                          <button
+                            key={site.id}
+                            type="button"
+                            onClick={() => {
+                              setBaseUrl(site.baseUrl);
+                              setVerifyRes(null);
+                              setAutoDetectedNote(null);
+                              setLocalErr(null);
+                            }}
+                            className={`px-3 py-2 rounded-xl border text-left transition-all ${
+                              selected
+                                ? site.id === "new"
+                                  ? "bg-blue-50 border-blue-400 ring-1 ring-blue-200"
+                                  : "bg-amber-50 border-amber-400 ring-1 ring-amber-200"
+                                : "bg-slate-50/70 border-slate-200 hover:bg-white"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`text-xs font-bold ${
+                                  selected
+                                    ? site.id === "new"
+                                      ? "text-blue-900"
+                                      : "text-amber-900"
+                                    : "text-slate-700"
+                                }`}
+                              >
+                                {site.label}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  site.id === "new"
+                                    ? "bg-blue-100 text-blue-700"
+                                    : "bg-amber-100 text-amber-800"
+                                }`}
+                              >
+                                {site.badge}
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] font-mono text-slate-500 mt-0.5">
+                              {site.host}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       密钥备注名（可随时自定义修改）
@@ -697,17 +788,24 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
               </div>
 
               {verifyRes?.ok && (
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                    连通成功 · 已拉取 {verifyRes.models.length} 个模型
-                  </span>
-                  {verifyRes.usage?.remaining !== null &&
-                    verifyRes.usage?.remaining !== undefined && (
-                      <span className="font-mono font-bold text-emerald-700">
-                        余额 ${verifyRes.usage.remaining.toFixed(2)}
-                      </span>
-                    )}
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      连通成功 · 已拉取 {verifyRes.models.length} 个模型
+                    </span>
+                    {verifyRes.usage?.remaining !== null &&
+                      verifyRes.usage?.remaining !== undefined && (
+                        <span className="font-mono font-bold text-emerald-700">
+                          余额 ${verifyRes.usage.remaining.toFixed(2)}
+                        </span>
+                      )}
+                  </div>
+                  {autoDetectedNote && (
+                    <div className="text-[11px] font-semibold text-blue-700">
+                      ✓ {autoDetectedNote}
+                    </div>
+                  )}
                 </div>
               )}
 

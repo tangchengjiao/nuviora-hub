@@ -337,11 +337,11 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   if (!isTauriEnv()) {
     return {
       os: "windows",
-      app_version: "1.7.0",
+      app_version: "1.7.1",
       config_path: "C:\\Users\\Demo\\.codex\\config.toml",
       skills_dir: "C:\\Users\\Demo\\.codex\\skills",
       default_base_url: "https://api.nwai.asia/v1",
-      pages_url: "https://nwai.asia/hub/",
+      pages_url: "https://hub.nwai.asia",
     };
   }
   return invoke<SystemInfo>("get_system_info");
@@ -353,7 +353,7 @@ export async function fetchRuntimeConfig(): Promise<RuntimeConfig> {
       default_base_url: "https://api.nwai.asia/v1",
       default_model: "gpt-6.1-sol",
       notice_banner: null,
-      portal_url: "https://nwai.asia/hub/",
+      portal_url: "https://hub.nwai.asia",
     };
   }
   return invoke<RuntimeConfig>("fetch_runtime_config");
@@ -947,9 +947,9 @@ export async function checkToolboxUpdate(): Promise<ToolboxUpdateInfo> {
   if (!isTauriEnv()) {
     return {
       has_update: false,
-      current_version: "1.7.0",
-      latest_version: "1.7.0",
-      release_url: "https://nwai.asia/hub/",
+      current_version: "1.7.1",
+      latest_version: "1.7.1",
+      release_url: "https://hub.nwai.asia",
     };
   }
   return invoke<ToolboxUpdateInfo>("check_toolbox_update");
